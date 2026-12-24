@@ -86,6 +86,16 @@ These notes cover the visible controls, workflows and previews in the two suppli
 - [ ] Manual track-shot action, quick score grid relative to par, putts, other stats, group scores, finish hole, reopen and correct.
 - [ ] Separate premium previews and upgrade flows from basic yardage. Decide later whether any subscription UI belongs in this private app.
 
+## Integration request • Send Yardage scores to 18Birdies
+
+Goal — score once in Yardage and save the round to the player's own 18Birdies round history without retyping scores.
+
+- [ ] Verify a supported write API, partner integration or scorecard import with 18Birdies. Its [past-round guide](https://help.18birdies.com/article/51-entering-a-past-round) documents manual entry. Direct write access remains unconfirmed.
+- [ ] Let the player connect and disconnect their account. Offer **Send to 18Birdies** after a round with a preview of the course, date, tees, starting hole, holes played, gross scores and total.
+- [ ] Preserve front-nine and back-nine numbering. Distinguish unplayed holes from zero strokes. Transfer putts and other stats only when supported. Keep handicap posting separate.
+- [ ] Report success only after confirmation. Handle offline retries and corrections without duplicating rounds. Verify 9- and 18-hole transfers against the destination history.
+- [ ] If direct transfer is unavailable, provide a scorecard matching the manual entry flow. Keep direct integration open until a supported transfer is verified.
+
 ## Suggested order after field testing
 
 1. Verify course accuracy and gesture usability, add tee choices and a manually placed daily pin.

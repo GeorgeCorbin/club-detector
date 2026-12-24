@@ -38,6 +38,7 @@ First milestone — walk one mapped hole with airplane mode enabled, see credibl
 - [ ] Save shot time, club, position, accuracy, hole and evidence locally. Pair consecutive confirmed locations on the same hole for total distance. Mark drops, penalties, provisional balls and pickups.
 - [ ] Support add, move, undo, change club and remove. Require a marked finish for the last shot. Never label GPS displacement as carry.
 - [ ] Recover after app termination, test offline export and deletion, and reconcile one complete nine against a handwritten log.
+- [ ] [Send completed scorecards from Yardage to 18Birdies](docs/recording-backlog.md#integration-request--send-yardage-scores-to-18birdies) and verify the saved round.
 
 ## P2 • Expand course coverage and hazards
 
