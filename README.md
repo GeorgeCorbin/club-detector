@@ -1,6 +1,6 @@
 # Club Detector
 
-Private golf tracking prototype. The Mac app recognizes two calibrated acoustic tags. A separate decoder studies tag transmissions, and an offline course tool estimates distances from supplied coordinates. Live iPhone GPS and automatic scoring are planned.
+Private golf tracking prototype. The Mac app recognizes two calibrated acoustic tags. A separate decoder studies tag transmissions, and an offline course tool estimates distances from supplied coordinates. The [iPhone yardage app](docs/atlanta.md) includes three offline Atlanta layouts and foreground GPS. Automatic scoring is planned.
 
 **[Development checklist](ROADMAP.md)** · **[Coverage and yardage design](docs/course-data.md)**
 

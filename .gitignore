@@ -10,3 +10,5 @@
 *.app/
 __pycache__/
 *.jsonl
+xcuserdata/
+*.xcuserstate
