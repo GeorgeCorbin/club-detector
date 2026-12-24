@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Club Detector</string>
+<key>CFBundleIdentifier</key><string>local.clubdetector.george</string>
+<key>CFBundleExecutable</key><string>Detector</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>NSMicrophoneUsageDescription</key><string>Measure high-frequency golf sensor signals locally. No raw audio is saved.</string>
+</dict></plist>

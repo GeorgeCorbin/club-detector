@@ -1,0 +1,12 @@
+.data/
+.build/
+.DS_Store
+*.csv
+*.tsv
+*.wav
+*.m4a
+*.log
+.env*
+*.app/
+__pycache__/
+*.jsonl

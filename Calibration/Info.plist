@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Compare Clubs</string>
+<key>CFBundleIdentifier</key><string>local.compareclubs.george</string>
+<key>CFBundleExecutable</key><string>ClubScan</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>NSMicrophoneUsageDescription</key><string>Measure high-frequency golf sensor signals locally. No raw audio is saved.</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Watch for nearby golf sensor advertisements.</string>
+</dict></plist>
