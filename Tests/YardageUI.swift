@@ -21,6 +21,12 @@ final class YardageUI: XCTestCase {
     capture("Search")
     east.tap()
     XCTAssertTrue(app.buttons["Expand map"].waitForExistence(timeout: 5))
+    let tracking = app.buttons["shot-tracking"]
+    XCTAssertTrue(tracking.waitForExistence(timeout: 4))
+    if !tracking.isHittable { app.swipeUp() }
+    tracking.tap()
+    XCTAssertTrue(app.staticTexts["Register a sensor in My bag first."].waitForExistence(timeout: 4))
+    app.buttons["Done"].tap()
     let point = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.32))
     point.tap()
     let clear = app.buttons["Clear target"]

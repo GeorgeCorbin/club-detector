@@ -72,9 +72,12 @@ struct Round: View {
     self.course = course
     self.exit = exit
     let key = "last." + course.id
+    _tracker = StateObject(wrappedValue: Tracker(course: course.id))
     _index = AppStorage(wrappedValue: 0, key)
   }
   var layout: Layout { Layout.all[course.id] ?? Layout(lines: [:], layers: []) }
+  @StateObject var tracker: Tracker
+  @State var tracking = false
   @State var bag = false
   @State var card = false
   @State var live = false
@@ -111,6 +114,7 @@ struct Round: View {
   var header: some View {
     HStack {
       Button {
+        tracker.stop()
         gps.toggle(false)
         exit()
       } label: {
@@ -279,6 +283,7 @@ struct Round: View {
                     maxWidth: .infinity, minHeight: 46
                   ).background(wash, in: Capsule())
                 }
+                .disabled(tracker.running)
                 Button {
                   card = true
                 } label: {
@@ -287,6 +292,14 @@ struct Round: View {
                   ).background(wash, in: Capsule())
                 }
               }.font(.subheadline.bold())
+              Button {
+                tracking = true
+              } label: {
+                Label(
+                  tracker.running ? tracker.status + " • Tracking" : "Shot tracking",
+                  systemImage: "waveform"
+                ).font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
+              }.accessibilityIdentifier("shot-tracking")
               Link(
                 "© OpenStreetMap contributors · ODbL",
                 destination: URL(string: "https://www.openstreetmap.org/copyright")!
@@ -298,6 +311,15 @@ struct Round: View {
         controls.frame(maxWidth: 600)
       }.background(paper, ignoresSafeAreaEdges: .bottom)
     }.foregroundStyle(ink).buttonStyle(.plain).background((dark ? dusk : sky).ignoresSafeArea())
+      .sheet(isPresented: $tracking) {
+        TrackingPanel(tracker: tracker, gps: gps, hole: hole, live: live, meters: meters)
+      }
+      .onChange(of: index) { _, _ in tracker.changeHole(hole) }
+      .onChange(of: tracker.running && live) { _, enabled in
+        gps.manager.showsBackgroundLocationIndicator = enabled
+        gps.manager.allowsBackgroundLocationUpdates = enabled
+        gps.manager.pausesLocationUpdatesAutomatically = !enabled
+      }
       .onChange(
         of: live
       ) { _, v in gps.toggle(v) }.sheet(isPresented: $picking) { chooser }.sheet(isPresented: $bag)

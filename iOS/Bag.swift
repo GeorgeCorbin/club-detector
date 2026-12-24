@@ -1,36 +1,15 @@
 import AVFoundation
-import Accelerate
 import SwiftUI
 
-let fft = vDSP_create_fftsetup(10, FFTRadix(kFFTRadix2))!
-let hann = (0..<1024).map { Float(0.5 - 0.5 * cos(Double($0) * 2 * Double.pi / 1024)) }
-func analyze(_ p: UnsafePointer<Float>, _ rate: Double) -> (Int, Int, Int) {
-  var a = Array(repeating: Float(0), count: 1024)
-  var b = a
-  vDSP_vmul(p, 1, hann, 1, &a, 1, 1024)
-  a.withUnsafeMutableBufferPointer { x in
-    b.withUnsafeMutableBufferPointer { y in
-      var z = DSPSplitComplex(realp: x.baseAddress!, imagp: y.baseAddress!)
-      vDSP_fft_zip(fft, &z, 1, 10, FFTDirection(FFT_FORWARD))
-    }
+private final class AudioProcessor {
+  private var window = Window()
+  private var expected: Int64?
+  func process(_ samples: [Float], _ offset: Int64) -> ([Frame], Bool) {
+    let gap = expected != nil && expected != offset
+    if gap { window = Window() }
+    expected = offset + Int64(samples.count)
+    return (window.process(samples), gap)
   }
-  var best: Float = 0
-  var sum: Float = 0
-  var k = 0
-  let lo = Int(ceil(15000 * 1024 / rate))
-  let hi = min(512, Int(23000 * 1024 / rate))
-  for i in lo..<hi {
-    let power = a[i] * a[i] + b[i] * b[i]
-    sum += power
-    if power > best {
-      best = power
-      k = i
-    }
-  }
-  return (
-    Int(Double(k) * rate / 1024), Int(10 * log10(max(1e-16, best / 65536))),
-    Int(10 * log10(max(1, best * Float(hi - lo) / max(sum, 1e-16))))
-  )
 }
 
 final class ScanSession: ObservableObject {
@@ -41,7 +20,19 @@ final class ScanSession: ObservableObject {
   private var engine: AVAudioEngine?
   private var token = 0
   private var audioActive = false
+  var stream: (([Frame], Date, Bool) -> Void)?
+  var ended: ((String) -> Void)?
+  private var observers = [NSObjectProtocol]()
+  private var timer: Timer?
+  private var lastBuffer = Date()
   func stop() {
+    timer?.invalidate()
+    timer = nil
+    for observer in observers { NotificationCenter.default.removeObserver(observer) }
+    observers = []
+    stream = nil
+    let onEnd = ended
+    ended = nil
     token += 1
     if let e = engine {
       e.stop()
@@ -53,9 +44,12 @@ final class ScanSession: ObservableObject {
       audioActive = false
     }
     listening = false
+    onEnd?(message)
   }
-  func start() {
+  func start(stream: (([Frame], Date, Bool) -> Void)? = nil, ended: ((String) -> Void)? = nil) {
     stop()
+    self.stream = stream
+    self.ended = ended
     result = nil
     listening = true
     message = "Allow microphone access, then expose one tag."
@@ -64,7 +58,7 @@ final class ScanSession: ObservableObject {
       DispatchQueue.main.async {
         guard let self, self.token == id else { return }
         if !allowed {
-          self.message = "Allow microphone access in Settings to scan."
+          self.message = "Allow microphone access in Settings to listen."
           self.stop()
           return
         }
@@ -90,25 +84,70 @@ final class ScanSession: ObservableObject {
         stop()
         return
       }
-      var carry = [Float]()
+      let worker = DispatchQueue(label: "yardage.analysis", qos: .userInitiated)
+      let slots = DispatchSemaphore(value: 4)
+      let processor = AudioProcessor()
       engine = e
-      node.installTap(onBus: 0, bufferSize: 2048, format: fmt) { [weak self] buffer, _ in
-        guard let ptr = buffer.floatChannelData?[0] else { return }
-        carry.append(contentsOf: UnsafeBufferPointer(start: ptr, count: Int(buffer.frameLength)))
-        var i = 0
-        var peaks = [Peak]()
-        carry.withUnsafeBufferPointer { a in
-          while i + 1024 <= a.count {
-            peaks.append(analyze(a.baseAddress! + i, 48000))
-            i += 96
+      node.installTap(onBus: 0, bufferSize: 2048, format: fmt) { [weak self] buffer, time in
+        guard let ptr = buffer.floatChannelData?[0], slots.wait(timeout: .now()) == .success else {
+          return
+        }
+        let samples = Array(UnsafeBufferPointer(start: ptr, count: Int(buffer.frameLength)))
+        let offset = time.sampleTime
+        let end = Date()
+        worker.async { [weak self] in
+          let (frames, gap) = processor.process(samples, offset)
+          DispatchQueue.main.async { [weak self] in
+            defer { slots.signal() }
+            guard let self, self.token == id else { return }
+            self.lastBuffer = end
+            if let stream = self.stream {
+              stream(frames, end, gap)
+            } else {
+              if gap {
+                self.samples = []
+                self.previous = nil
+              }
+              self.receive(frames.map { $0.peak }, id)
+            }
           }
         }
-        carry.removeFirst(i)
-        DispatchQueue.main.async { self?.receive(peaks, id) }
       }
       samples = []
       previous = nil
       try e.start()
+      lastBuffer = Date()
+      for name in [
+        AVAudioSession.interruptionNotification, AVAudioSession.mediaServicesWereResetNotification,
+        NSNotification.Name.AVAudioEngineConfigurationChange,
+      ] {
+        observers.append(
+          NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
+            [weak self] note in
+            guard let self, self.token == id else { return }
+            if name == .AVAudioEngineConfigurationChange
+              && (note.object as? AVAudioEngine) !== self.engine
+            {
+              return
+            }
+            self.message = "Audio interrupted. Restart listening."
+            self.stop()
+          })
+      }
+      timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
+        guard let self, self.token == id else {
+          timer.invalidate()
+          return
+        }
+        if self.lastBuffer.timeIntervalSinceNow < -4 {
+          self.message = "Microphone stalled. Restart listening."
+          self.stop()
+        }
+      }
+      if stream != nil {
+        message = "Listening"
+        return
+      }
       message = "Listening for 15 seconds. Hold the lit sensor near the bottom of the phone."
       DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
         guard let self, self.token == id else { return }
@@ -127,7 +166,7 @@ final class ScanSession: ObservableObject {
     guard id == token else { return }
     samples += peaks
     guard samples.count >= 430 else { return }
-    if let match = Signature(Array(samples.prefix(430))) {
+    if let match = Signature(Array(samples.prefix(430)), floorDB: -82) {
       samples.removeFirst(430)
       if let previous, match.similarity(previous) >= 0.70 {
         result = match

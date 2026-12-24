@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		04B93F53C03A25456CC5148B /* Spectrum.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A49EE5FBC1C86D21A0F2D11 /* Spectrum.swift */; };
 		1785F97B9F6B59F0205F3F5A /* Card.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1126871CA99AFA2AD629EB6 /* Card.swift */; };
 		179243A7DFFABE8F0D6A0061 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A7E5502E1FEA6271EC57709D /* Foundation.framework */; };
 		2A6C47A71CEFE55BBA339813 /* Courses.tsv in Resources */ = {isa = PBXBuildFile; fileRef = 554DCF46E1AD9456F738A159 /* Courses.tsv */; };
@@ -17,7 +18,9 @@
 		929E2140B571B3E224A37550 /* Home.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3F961BCE2FFC074BB8A91A /* Home.swift */; };
 		A35AA057B43B15F20ADBE2B1 /* Map.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35677C7EEA1E5FE0B62A5CC1 /* Map.swift */; };
 		ADECA85903F4E56B622D018C /* Geometry.json in Resources */ = {isa = PBXBuildFile; fileRef = F2F5EB6F432B0E3DBF2F9A65 /* Geometry.json */; };
+		AF7C0D24EFB4CE8FBB846688 /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4FBEBA872EDB968F93B31EB /* Engine.swift */; };
 		C74DD835C487F097898787A7 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A7E5502E1FEA6271EC57709D /* Foundation.framework */; };
+		E67E70EA72739C8A2164DAFB /* Tracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3446DD8CD2BB32C7FC8279D5 /* Tracker.swift */; };
 		E95F6D91B6FC7FFE8BA44629 /* YardageUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AF75846FE9EEEE51FAA5683 /* YardageUI.swift */; };
 		FE96469D52B27A174B1B7C10 /* Yardage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42A8F120FBBDA3673BA92D4F /* Yardage.swift */; };
 /* End PBXBuildFile section */
@@ -34,11 +37,13 @@
 
 /* Begin PBXFileReference section */
 		1AF75846FE9EEEE51FAA5683 /* YardageUI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = YardageUI.swift; path = Tests/YardageUI.swift; sourceTree = "<group>"; };
+		3446DD8CD2BB32C7FC8279D5 /* Tracker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Tracker.swift; sourceTree = "<group>"; };
 		34483675E25FC7C55F6954E7 /* Yardage.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Yardage.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		35677C7EEA1E5FE0B62A5CC1 /* Map.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Map.swift; sourceTree = "<group>"; };
 		42A8F120FBBDA3673BA92D4F /* Yardage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Yardage.swift; sourceTree = "<group>"; };
 		4571DEA0BF79AE5427BDB7D4 /* Courses.pack */ = {isa = PBXFileReference; includeInIndex = 1; path = Courses.pack; sourceTree = "<group>"; };
 		554DCF46E1AD9456F738A159 /* Courses.tsv */ = {isa = PBXFileReference; includeInIndex = 1; path = Courses.tsv; sourceTree = "<group>"; };
+		5A49EE5FBC1C86D21A0F2D11 /* Spectrum.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Spectrum.swift; sourceTree = "<group>"; };
 		6A7AE9B4A5E2360FF77C6257 /* Atlanta.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Atlanta.json; sourceTree = "<group>"; };
 		980CDF9021F830C8F7386C7A /* YardageUI.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = YardageUI.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		99640CDB6CFC9A38A2DD3F96 /* Bag.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Bag.swift; sourceTree = "<group>"; };
@@ -47,6 +52,7 @@
 		C4E6E73BA2584D6CDD9D52E5 /* Signature.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Signature.swift; sourceTree = "<group>"; };
 		CF3F961BCE2FFC074BB8A91A /* Home.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Home.swift; sourceTree = "<group>"; };
 		F2F5EB6F432B0E3DBF2F9A65 /* Geometry.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Geometry.json; sourceTree = "<group>"; };
+		F4FBEBA872EDB968F93B31EB /* Engine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -117,6 +123,9 @@
 				CF3F961BCE2FFC074BB8A91A /* Home.swift */,
 				554DCF46E1AD9456F738A159 /* Courses.tsv */,
 				4571DEA0BF79AE5427BDB7D4 /* Courses.pack */,
+				F4FBEBA872EDB968F93B31EB /* Engine.swift */,
+				3446DD8CD2BB32C7FC8279D5 /* Tracker.swift */,
+				5A49EE5FBC1C86D21A0F2D11 /* Spectrum.swift */,
 			);
 			name = iOS;
 			path = iOS;
@@ -222,6 +231,9 @@
 				1785F97B9F6B59F0205F3F5A /* Card.swift in Sources */,
 				7909A969D8CCED733720CFAF /* Signature.swift in Sources */,
 				929E2140B571B3E224A37550 /* Home.swift in Sources */,
+				AF7C0D24EFB4CE8FBB846688 /* Engine.swift in Sources */,
+				E67E70EA72739C8A2164DAFB /* Tracker.swift in Sources */,
+				04B93F53C03A25456CC5148B /* Spectrum.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -283,8 +295,9 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Calculate distances to the green while Yardage is open. Your location stays on this device.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Listen briefly for a golf tag to set up or identify a club. No recordings are saved.";
+				INFOPLIST_FILE = iOS/Info.plist;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Measure yardage and save shot positions during live GPS tracking, including when locked.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Identify golf tags and detect shots during tracking, including when locked. No audio is saved.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -421,8 +434,9 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Calculate distances to the green while Yardage is open. Your location stays on this device.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Listen briefly for a golf tag to set up or identify a club. No recordings are saved.";
+				INFOPLIST_FILE = iOS/Info.plist;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Measure yardage and save shot positions during live GPS tracking, including when locked.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Identify golf tags and detect shots during tracking, including when locked. No audio is saved.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;

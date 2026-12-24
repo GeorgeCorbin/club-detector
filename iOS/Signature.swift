@@ -9,12 +9,12 @@ struct Signature: Codable {
     let mean = data.reduce(0, +) / Double(data.count)
     let centered = data.map { $0 - mean }
     let size = sqrt(centered.reduce(0) { $0 + $1 * $1 })
-    return centered.map { $0 / max(1, size) }
+    return centered.map { $0 / max(1e-9, size) }
   }
-  init?(_ peaks: [Peak]) {
+  init?(_ peaks: [Peak], floorDB: Int = -65) {
     guard peaks.count == 430 else { return nil }
     let values = peaks.map { (h, d, s) -> Double in
-      (17100...18600).contains(h) && d >= -65 && s >= 11 ? Double(h) : 0
+      (17100...18600).contains(h) && d >= floorDB && s >= 11 ? Double(h) : 0
     }
     let good = values.filter { $0 > 0 }.sorted()
     guard good.count >= 350 else { return nil }
@@ -40,7 +40,8 @@ struct Signature: Codable {
       for i in 0..<86 { sum += shape[i] * other.shape[(i + shift) % 86] }
       best = max(best, sum)
     }
-    return best
+    let energy = shape.reduce(0) { $0 + $1 * $1 } * other.shape.reduce(0) { $0 + $1 * $1 }
+    return min(1, best / max(1e-9, sqrt(energy)))
   }
   func identify(_ bag: [String: Signature]) -> String? {
     let sorted = bag.map { ($0.key, similarity($0.value)) }.sorted { $0.1 > $1.1 }
