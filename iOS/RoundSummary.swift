@@ -12,6 +12,8 @@ struct RoundSummaryView: View {
   @State private var confirmingEarlyEnd = false
   @State private var editing: ClubPickerSheet.Purpose?
   @State private var showingDiagnostics = false
+  @State private var showing18Birdies = false
+  @State private var showingBacklogGallery = false
 
   private var scheduledIndices: Range<Int> {
     store.roundLength.activeIndices(for: course.holes.count)
@@ -229,6 +231,51 @@ struct RoundSummaryView: View {
 
             Rectangle().fill(Theme.line).frame(height: 1)
 
+            Button {
+              showing18Birdies = true
+            } label: {
+              HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                  Text("Send to 18Birdies & export")
+                    .font(Theme.semiBold(17))
+                    .foregroundStyle(Theme.ink)
+                  Text("Preview Front/Back 9 gross grid, copy companion strip, or share")
+                    .font(Theme.regular(14, relativeTo: .subheadline))
+                    .foregroundStyle(Theme.muted)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                  .font(.system(size: 14, weight: .semibold))
+                  .foregroundStyle(Theme.muted)
+              }
+              .frame(minHeight: 52)
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("open18BirdiesTransferButton")
+
+            Rectangle().fill(Theme.line).frame(height: 1)
+
+            Button {
+              showingBacklogGallery = true
+            } label: {
+              HStack {
+                Text("Backlog UI components")
+                  .font(Theme.regular(15, relativeTo: .subheadline))
+                  .foregroundStyle(Theme.muted)
+                Spacer()
+                Image(systemName: "chevron.right")
+                  .font(.system(size: 13, weight: .semibold))
+                  .foregroundStyle(Theme.muted)
+              }
+              .frame(minHeight: 48)
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("openSummaryBacklogGalleryButton")
+
+            Rectangle().fill(Theme.line).frame(height: 1)
+
             // Discreet Sensor diagnostics link at bottom
             Button {
               showingDiagnostics = true
@@ -286,6 +333,12 @@ struct RoundSummaryView: View {
     }
     .sheet(isPresented: $showingDiagnostics) {
       SensorDiagnosticsView(store: store, monitor: monitor)
+    }
+    .sheet(isPresented: $showing18Birdies) {
+      EighteenBirdiesTransferSheet(course: course, store: store)
+    }
+    .sheet(isPresented: $showingBacklogGallery) {
+      BacklogComponentGalleryView()
     }
   }
 }

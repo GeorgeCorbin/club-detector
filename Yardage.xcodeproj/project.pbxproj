@@ -19,6 +19,9 @@
 		31A10006AA00000000000006 /* Barlow-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 31A20006AA00000000000006 /* Barlow-Regular.ttf */; };
 		31A10007AA00000000000007 /* Barlow-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 31A20007AA00000000000007 /* Barlow-SemiBold.ttf */; };
 		31A10008AA00000000000008 /* BarlowCondensed-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 31A20008AA00000000000008 /* BarlowCondensed-Bold.ttf */; };
+		31A10009AA00000000000009 /* BacklogCourseAndPlayComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31A20009AA00000000000009 /* BacklogCourseAndPlayComponents.swift */; };
+		31A10010AA00000000000010 /* BacklogClubAndReviewComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31A20010AA00000000000010 /* BacklogClubAndReviewComponents.swift */; };
+		31A10011AA00000000000011 /* BacklogGalleryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31A20011AA00000000000011 /* BacklogGalleryView.swift */; };
 		5989E5938FF0D0B1C60270B6 /* Bag.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99640CDB6CFC9A38A2DD3F96 /* Bag.swift */; };
 		59F703BF4F99F40D7545942F /* Atlanta.json in Resources */ = {isa = PBXBuildFile; fileRef = 6A7AE9B4A5E2360FF77C6257 /* Atlanta.json */; };
 		7909A969D8CCED733720CFAF /* Signature.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4E6E73BA2584D6CDD9D52E5 /* Signature.swift */; };
@@ -54,6 +57,9 @@
 		31A20006AA00000000000006 /* Barlow-Regular.ttf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = "Barlow-Regular.ttf"; path = "Fonts/Barlow-Regular.ttf"; sourceTree = "<group>"; };
 		31A20007AA00000000000007 /* Barlow-SemiBold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = "Barlow-SemiBold.ttf"; path = "Fonts/Barlow-SemiBold.ttf"; sourceTree = "<group>"; };
 		31A20008AA00000000000008 /* BarlowCondensed-Bold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = "BarlowCondensed-Bold.ttf"; path = "Fonts/BarlowCondensed-Bold.ttf"; sourceTree = "<group>"; };
+		31A20009AA00000000000009 /* BacklogCourseAndPlayComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BacklogCourseAndPlayComponents.swift; sourceTree = "<group>"; };
+		31A20010AA00000000000010 /* BacklogClubAndReviewComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BacklogClubAndReviewComponents.swift; sourceTree = "<group>"; };
+		31A20011AA00000000000011 /* BacklogGalleryView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BacklogGalleryView.swift; sourceTree = "<group>"; };
 		34483675E25FC7C55F6954E7 /* Yardage.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Yardage.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		35677C7EEA1E5FE0B62A5CC1 /* Map.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Map.swift; sourceTree = "<group>"; };
 		42A8F120FBBDA3673BA92D4F /* Yardage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Yardage.swift; sourceTree = "<group>"; };
@@ -142,6 +148,9 @@
 				31A20003AA00000000000003 /* AcousticMonitor.swift */,
 				31A20004AA00000000000004 /* ShotSheets.swift */,
 				31A20005AA00000000000005 /* RoundSummary.swift */,
+				31A20009AA00000000000009 /* BacklogCourseAndPlayComponents.swift */,
+				31A20010AA00000000000010 /* BacklogClubAndReviewComponents.swift */,
+				31A20011AA00000000000011 /* BacklogGalleryView.swift */,
 				31A20006AA00000000000006 /* Barlow-Regular.ttf */,
 				31A20007AA00000000000007 /* Barlow-SemiBold.ttf */,
 				31A20008AA00000000000008 /* BarlowCondensed-Bold.ttf */,
@@ -266,6 +275,9 @@
 				31A10003AA00000000000003 /* AcousticMonitor.swift in Sources */,
 				31A10004AA00000000000004 /* ShotSheets.swift in Sources */,
 				31A10005AA00000000000005 /* RoundSummary.swift in Sources */,
+				31A10009AA00000000000009 /* BacklogCourseAndPlayComponents.swift in Sources */,
+				31A10010AA00000000000010 /* BacklogClubAndReviewComponents.swift in Sources */,
+				31A10011AA00000000000011 /* BacklogGalleryView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

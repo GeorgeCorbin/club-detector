@@ -2,7 +2,7 @@
 
 Private golf tracking prototype. The Mac app recognizes two calibrated acoustic tags. A separate decoder studies tag transmissions, and an offline course tool estimates distances from supplied coordinates. The [iPhone yardage app](docs/atlanta.md) follows the [Yardage UI design spec](docs/ui-design-spec.md): sun-readable light Paper/Ink theme, Barlow typography, single-screen round setup, 54 detailed Atlanta hole maps with tap-to-measure and shot trails, acoustic shot confirmation sheets with pending-shot protection, Front/Back 9 scorecard steppers, three-reading guided sensor registration, and developer ultrasonic diagnostics.
 
-**[Yardage UI design spec & open questions](docs/ui-design-spec.md)** · **[Development checklist](ROADMAP.md)** · **[Coverage and yardage design](docs/course-data.md)**
+**[Yardage UI design spec & open questions](docs/ui-design-spec.md)** · **[Backlog UI component designs](docs/backlog-ui-components.md)** · **[Development checklist](ROADMAP.md)** · **[Coverage and yardage design](docs/course-data.md)**
 
 [Arccos and 18Birdies feature inventory](docs/recording-backlog.md)
 
