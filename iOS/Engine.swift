@@ -5,6 +5,7 @@ enum Evidence: String, Codable {
   case hops = "Tag hops + impact"
   case tagOnly = "Tag hops only"
   case putt = "Putter pattern change"
+  case tone = "Tone change + impact"
   case tap = "Impact only"
 }
 
@@ -26,13 +27,19 @@ struct ShotEngine {
   private var window = [Peak]()
   private var baseline: Double?
   private var impact: Int?
+  private var elevatedTicks = 0
+  private var toneAfterImpact = false
   private var recentTransient: Int?
   private var score = 0.0
   private var alternative: String?
   private var changedPutter: Signature?
   private var cooldown = 0
   private var carrier = [Peak]()
-  init(_ bag: [String: Signature]) { self.bag = bag }
+  private let includeTaps: Bool
+  init(_ bag: [String: Signature], includeTaps: Bool = false) {
+    self.bag = bag
+    self.includeTaps = includeTaps
+  }
 
   mutating func feed(_ frame: Frame) -> Detection? {
     tick += 1
@@ -55,21 +62,26 @@ struct ShotEngine {
             return emit("Putter", .putt, impact)
           }
           changedPutter = signature
-        } else if let match = signature.identify(bag), let reference = bag[match] {
-          if armed != match { disarm() }
-          if match == previous {
-            armed = match
-            lastMatch = tick
-            score = signature.similarity(reference)
-            let next = bag.filter { $0.key != match }.map {
-              ($0.key, signature.similarity($0.value))
-            }.max { $0.1 < $1.1 }
-            alternative = next.flatMap { score - $0.1 < 0.15 ? $0.0 : nil }
-          }
-          previous = match
         } else {
-          disarm()
-          previous = nil
+          let ranked = signature.rankedCandidates(in: bag)
+          guard let first = ranked.first, first.score >= 0.75,
+            first.score - (ranked.dropFirst().first?.score ?? 0) > 0.09
+          else {
+            disarm()
+            previous = nil
+            return nil
+          }
+          if armed != first.club { disarm() }
+          if first.club == previous {
+            armed = first.club
+            lastMatch = tick
+            score = first.score
+            alternative = ranked.dropFirst().first.flatMap {
+              score < Signature.highConfidenceFloor
+                || score - $0.score < Signature.highConfidenceGap ? $0.club : nil
+            }
+          }
+          previous = first.club
         }
       } else {
         previous = nil
@@ -84,6 +96,15 @@ struct ShotEngine {
       impact == nil || recentTransient - (impact ?? tick) > 120
     {
       impact = recentTransient
+      elevatedTicks = 0
+      toneAfterImpact = false
+    }
+    if let impact, tick - impact <= 200 {
+      let (frequency, db, snr) = frame.peak
+      if abs(frequency - Int(ref.rest) - 1000) < 140, db >= -82, snr >= 11 {
+        elevatedTicks += 1
+        if elevatedTicks >= 80 { toneAfterImpact = true }
+      }
     }
     carrier.append(frame.peak)
     if carrier.count > 235 { carrier.removeFirst(10) }
@@ -92,7 +113,12 @@ struct ShotEngine {
       if let impact, abs(impact - onset) <= 120 { return emit(club, .hops, impact) }
       return emit(club, .tagOnly, onset)
     }
-    if let impact, tick - impact >= 550 { return emit(club, .tap, impact) }
+    if let impact, tick - impact >= 550 {
+      if toneAfterImpact { return emit(club, .tone, impact) }
+      if includeTaps { return emit(club, .tap, impact) }
+      self.impact = nil
+      changedPutter = nil
+    }
     return nil
   }
 
@@ -165,19 +191,31 @@ struct ShotFix: Codable {
   }
   var location: CLLocation { CLLocation(latitude: lat, longitude: lon) }
 }
-struct Shot: Identifiable, Codable {
-  let id: UUID
-  let session: UUID
-  let hole: Int
-  let time: Date
-  let club: String
-  let evidence: Evidence
-  let fix: ShotFix?
-  var accepted: Bool
-  func distance(to next: Shot) -> Double? {
-    guard accepted, next.accepted, session == next.session, hole == next.hole, time < next.time,
-      let fix, let end = next.fix
+struct LoggedShot: Codable, Identifiable, Equatable {
+  var id = UUID()
+  var holeNumber: Int
+  var club: String
+  var lat: Double?
+  var lon: Double?
+  var timestamp: Date = Date()
+  var penalty: Bool = false
+  var recovery: Bool = false
+
+  var session: UUID?
+  var accuracy: Double?
+  var fixTimestamp: Date?
+  var evidence: Evidence?
+  var matchScore: Double?
+
+  var location: CLLocation? {
+    guard let lat, let lon else { return nil }
+    return CLLocation(latitude: lat, longitude: lon)
+  }
+
+  func distance(to next: LoggedShot) -> Double? {
+    guard session == next.session, holeNumber == next.holeNumber, timestamp < next.timestamp,
+      let location, let end = next.location
     else { return nil }
-    return end.location.distance(from: fix.location)
+    return end.distance(from: location)
   }
 }

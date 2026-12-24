@@ -6,19 +6,22 @@ struct Layer: Decodable {
   let points: [[Double]]
   let cutouts: [[[Double]]]?
 }
+
 struct Layout: Decodable {
   let lines: [String: [[Double]]]
   let layers: [Layer]
   static let all = try! JSONDecoder().decode(
     [String: Layout].self,
-    from: Data(contentsOf: Bundle.main.url(forResource: "Geometry", withExtension: "json")!))
+    from: Data(contentsOf: Bundle.main.url(forResource: "Geometry", withExtension: "json")!)
+  )
 }
 
-// Local tangent plane, rotated to put the green above the tee.
+// Local tangent plane rotated to put the green above the tee.
 struct Projection {
   let lat, lon, k, s, c, scale: Double
   let center: CGPoint
-  init(_ hole: Hole, _ size: CGSize, _ zoom: Double, _ offset: CGSize) {
+
+  init(_ hole: Hole, _ size: CGSize, _ zoom: Double, _ offset: CGSize, bottomInset: CGFloat = 0) {
     let a = hole.tee
     let b = hole.green
     lat = (a.lat + b.lat) / 2
@@ -27,332 +30,699 @@ struct Projection {
     let x = (b.lon - a.lon) * k
     let y = (b.lat - a.lat) * 110920
     let distance = hypot(x, y)
-    let angle = atan2(y, x) + (size.width > size.height ? -0.32 : -.pi / 2)
+    let angle = atan2(y, x) + (size.width > size.height * 1.35 ? -0.32 : -.pi / 2)
     c = cos(angle)
     s = sin(angle)
+    let usableHeight = max(24, size.height - 96 - bottomInset)
     scale =
       zoom
       * min(
-        (size.width - 112) / max(1, abs(distance * cos(atan2(y, x) - angle))),
-        (size.height - 138) / max(1, abs(distance * sin(atan2(y, x) - angle))))
-    center = CGPoint(x: size.width / 2 + offset.width, y: size.height / 2 + offset.height)
+        max(24, size.width - 88) / max(1, abs(distance * cos(atan2(y, x) - angle))),
+        usableHeight / max(1, abs(distance * sin(atan2(y, x) - angle)))
+      )
+    center = CGPoint(
+      x: size.width / 2 + offset.width,
+      y: (size.height - bottomInset * 0.6) / 2 + offset.height
+    )
   }
+
   func screen(_ p: [Double]) -> CGPoint {
     let x = (p[1] - lon) * k
     let y = (p[0] - lat) * 110920
     return CGPoint(x: center.x + (x * c + y * s) * scale, y: center.y + (x * s - y * c) * scale)
   }
+
   func screen(_ p: CLLocation) -> CGPoint {
     screen([p.coordinate.latitude, p.coordinate.longitude])
   }
+
   func location(_ p: CGPoint) -> CLLocation {
     let x = (p.x - center.x) / scale
     let y = (p.y - center.y) / scale
     return CLLocation(
-      latitude: lat + (x * s - y * c) / 110920, longitude: lon + (x * c + y * s) / k)
+      latitude: lat + (x * s - y * c) / 110920,
+      longitude: lon + (x * c + y * s) / k
+    )
   }
 }
-struct HoleMap: View {
-  let layout: Layout, hole: Hole, fix: CLLocation?, live: Bool, meters: Bool
-  @State private var target: CLLocation?
-  @State private var full = false
-  @State private var pin: CLLocation?
-  func map(_ expanded: Bool) -> some View {
-    AimMap(
-      layout: layout, hole: hole, fix: fix, live: live, meters: meters, expanded: expanded,
-      full: $full, target: $target, pin: $pin)
-  }
+
+struct HoleMapPreview: View {
+  let layout: Layout
+  let hole: Hole
+  let highlight: CLLocation?
+
   var body: some View {
-    map(false).fullScreenCover(isPresented: $full) {
-      VStack(spacing: 0) {
-        map(true)
-        Text("Drag to aim • Two fingers to pan or zoom").font(.footnote).padding(8)
-        Text(
-          layout.layers.isEmpty
-            ? "Yardages only • No hazard map" : "Mapped hazards may be incomplete"
-        ).font(.caption)
-        Link(
-          "© OpenStreetMap contributors · ODbL",
-          destination: URL(string: "https://www.openstreetmap.org/copyright")!
-        ).font(.caption).padding(8)
+    GeometryReader { geo in
+      let proj = Projection(hole, geo.size, 1.0, .zero)
+      Canvas { ctx, size in
+        drawHoleSurface(
+          ctx: &ctx,
+          size: size,
+          proj: proj,
+          layout: layout,
+          hole: hole,
+          destination: hole.green.location,
+          golferFix: highlight,
+          showGolferDot: highlight != nil,
+          shots: [],
+          target: nil,
+          formatDistance: { _ in "" }
+        )
       }
     }
+    .background(Theme.mapRough)
+    .clipShape(RoundedRectangle(cornerRadius: 12))
+    .overlay(
+      RoundedRectangle(cornerRadius: 12)
+        .strokeBorder(Theme.line, lineWidth: 1)
+    )
+    .allowsHitTesting(false)
+  }
+}
+
+struct HoleMap: View {
+  let layout: Layout
+  let hole: Hole
+  let golferFix: CLLocation?
+  let usingLiveGPS: Bool
+  let meters: Bool
+  let shots: [LoggedShot]
+  let onSelectShot: (LoggedShot) -> Void
+
+  @State private var target: CLLocation?
+  @State private var targetRevision: Int = 0
+  @State private var full = false
+  @State private var pin: CLLocation?
+
+  func mapContent(expanded: Bool) -> some View {
+    AimMap(
+      layout: layout,
+      hole: hole,
+      golferFix: golferFix,
+      usingLiveGPS: usingLiveGPS,
+      meters: meters,
+      shots: shots,
+      expanded: expanded,
+      full: $full,
+      target: $target,
+      targetRevision: $targetRevision,
+      pin: $pin,
+      onSelectShot: onSelectShot
+    )
+  }
+
+  var body: some View {
+    mapContent(expanded: false)
+      .clipShape(RoundedRectangle(cornerRadius: 14))
+      .overlay(
+        RoundedRectangle(cornerRadius: 14)
+          .strokeBorder(Theme.line, lineWidth: 1)
+      )
+      .task(id: targetRevision) {
+        guard target != nil else { return }
+        try? await Task.sleep(nanoseconds: 8_000_000_000)
+        if !Task.isCancelled {
+          target = nil
+        }
+      }
+      .onChange(of: hole.number) { _, _ in
+        target = nil
+        pin = nil
+      }
+      .fullScreenCover(isPresented: $full) {
+        VStack(spacing: 0) {
+          mapContent(expanded: true)
+          HStack {
+            Text(
+              layout.layers.isEmpty
+                ? "Drag to measure · Yardage diagram only"
+                : "Drag to measure · Two fingers to pan or zoom"
+            )
+            .font(Theme.regular(14, relativeTo: .footnote))
+            .foregroundStyle(Theme.muted)
+            Spacer()
+            Link(
+              "© OpenStreetMap",
+              destination: URL(string: "https://www.openstreetmap.org/copyright")!
+            )
+            .font(Theme.regular(14, relativeTo: .footnote))
+            .foregroundStyle(Theme.muted)
+          }
+          .padding(.horizontal, 20)
+          .padding(.vertical, 12)
+          .background(Theme.paper)
+        }
+        .background(Theme.paper)
+        .preferredColorScheme(.light)
+      }
+  }
+}
+
+private let mapLayerColors: [String: Color] = [
+  "wood": Theme.mapWoods,
+  "fairway": Theme.mapFairway,
+  "green": Theme.mapGreen,
+  "tee": Theme.mapTee,
+  "bunker": Theme.mapSand,
+  "water": Theme.mapWater,
+  "stream": Theme.mapWater,
+  "cartpath": Theme.line,
+]
+
+private func drawHoleSurface(
+  ctx: inout GraphicsContext,
+  size: CGSize,
+  proj: Projection,
+  layout: Layout,
+  hole: Hole,
+  destination: CLLocation,
+  golferFix: CLLocation?,
+  showGolferDot: Bool,
+  shots: [LoggedShot],
+  target: CLLocation?,
+  formatDistance: (Double) -> String
+) {
+  let rect = CGRect(origin: .zero, size: size)
+  ctx.fill(Path(rect), with: .color(Theme.mapRough))
+
+  func polygonPath(_ points: [[Double]]) -> Path {
+    var p = Path()
+    p.addLines(points.map { proj.screen($0) })
+    return p
+  }
+
+  for layer in layout.layers {
+    var p = polygonPath(layer.points)
+    guard p.boundingRect.intersects(rect.insetBy(dx: -6, dy: -6)) else { continue }
+    let color = mapLayerColors[layer.kind] ?? .clear
+    if layer.kind == "stream" || layer.kind == "cartpath" {
+      ctx.stroke(p, with: .color(color), lineWidth: layer.kind == "stream" ? 3.2 : 1.4)
+    } else {
+      for cutout in layer.cutouts ?? [] {
+        p.addPath(polygonPath(cutout))
+      }
+      ctx.fill(p, with: .color(color), style: FillStyle(eoFill: true))
+      ctx.stroke(p, with: .color(Theme.ink.opacity(0.12)), lineWidth: 0.8)
+    }
+  }
+
+  if layout.layers.isEmpty {
+    var grid = Path()
+    let step = max(28, 50 * proj.scale)
+    for x in stride(from: 0.0, to: Double(size.width), by: step) {
+      grid.move(to: CGPoint(x: x, y: 0))
+      grid.addLine(to: CGPoint(x: x, y: size.height))
+    }
+    for y in stride(from: 0.0, to: Double(size.height), by: step) {
+      grid.move(to: CGPoint(x: 0, y: y))
+      grid.addLine(to: CGPoint(x: size.width, y: y))
+    }
+    ctx.stroke(grid, with: .color(Theme.ink.opacity(0.08)), lineWidth: 1)
+  }
+
+  let teePoint = proj.screen(hole.tee.location)
+  let pinPoint = proj.screen(destination)
+  let customPinActive = destination.distance(from: hole.green.location) > 1.0
+  let originLocation = golferFix ?? hole.tee.location
+  let originPoint = proj.screen(originLocation)
+
+  // Baseline line to the pin when not actively measuring a target
+  if target == nil {
+    var lineToPin = Path()
+    if golferFix != nil || customPinActive {
+      lineToPin.move(to: originPoint)
+      lineToPin.addLine(to: pinPoint)
+    } else {
+      let pts =
+        layout.lines[String(hole.number)] ?? [
+          [hole.tee.lat, hole.tee.lon],
+          [destination.coordinate.latitude, destination.coordinate.longitude],
+        ]
+      lineToPin = polygonPath(pts)
+    }
+    ctx.stroke(
+      lineToPin,
+      with: .color(Theme.ink.opacity(0.45)),
+      style: StrokeStyle(lineWidth: 1.8, dash: [5, 4])
+    )
+  }
+
+  // Tee marker
+  let teeRect = CGRect(x: teePoint.x - 4.5, y: teePoint.y - 4.5, width: 9, height: 9)
+  ctx.fill(Path(ellipseIn: teeRect), with: .color(Theme.ink.opacity(0.75)))
+  ctx.stroke(Path(ellipseIn: teeRect), with: .color(Theme.paper), lineWidth: 1.5)
+
+  // Shot trail: 2 pt dashed Ink lines, compact distance pills, and 12 pt Ink circles with 2 pt Paper rings
+  if !shots.isEmpty {
+    for i in 0..<(shots.count - 1) {
+      guard let dist = shots[i].distance(to: shots[i + 1]), let origin = shots[i].location,
+        let end = shots[i + 1].location
+      else { continue }
+      let a = proj.screen(origin)
+      let b = proj.screen(end)
+      var seg = Path()
+      seg.move(to: a)
+      seg.addLine(to: b)
+      ctx.stroke(
+        seg,
+        with: .color(Theme.ink),
+        style: StrokeStyle(lineWidth: 2, dash: [5, 4])
+      )
+      if hypot(b.x - a.x, b.y - a.y) >= 34 {
+        let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+        let pillRect = CGRect(x: mid.x - 27, y: mid.y - 11, width: 54, height: 22)
+        let pillPath = Path(roundedRect: pillRect, cornerRadius: 11)
+        ctx.fill(pillPath, with: .color(Theme.paper))
+        ctx.stroke(pillPath, with: .color(Theme.ink), lineWidth: 1.2)
+        ctx.draw(
+          Text(formatDistance(dist))
+            .font(Theme.condensed(16))
+            .foregroundColor(Theme.ink),
+          at: mid
+        )
+      }
+    }
+
+    if showGolferDot, let fix = golferFix, let latest = shots.last?.location,
+      fix.distance(from: latest) >= 8
+    {
+      var liveTrail = Path()
+      liveTrail.move(to: proj.screen(latest))
+      liveTrail.addLine(to: originPoint)
+      ctx.stroke(
+        liveTrail,
+        with: .color(Theme.ink.opacity(0.45)),
+        style: StrokeStyle(lineWidth: 2, dash: [4, 4])
+      )
+    }
+
+    for shot in shots {
+      guard let location = shot.location else { continue }
+      let pt = proj.screen(location)
+      let marker = Path(ellipseIn: CGRect(x: pt.x - 6, y: pt.y - 6, width: 12, height: 12))
+      ctx.fill(marker, with: .color(Theme.ink))
+      ctx.stroke(marker, with: .color(Theme.paper), lineWidth: 2)
+    }
+  }
+
+  // Flag on green (#B03A0B)
+  let cupRect = CGRect(x: pinPoint.x - 4, y: pinPoint.y - 4, width: 8, height: 8)
+  ctx.fill(Path(ellipseIn: cupRect), with: .color(Theme.flag))
+  ctx.stroke(Path(ellipseIn: cupRect), with: .color(Theme.paper), lineWidth: 1.5)
+
+  var pole = Path()
+  pole.move(to: pinPoint)
+  pole.addLine(to: CGPoint(x: pinPoint.x, y: pinPoint.y - 20))
+  ctx.stroke(pole, with: .color(Theme.ink), lineWidth: 1.8)
+
+  var pennant = Path()
+  pennant.move(to: CGPoint(x: pinPoint.x, y: pinPoint.y - 20))
+  pennant.addLine(to: CGPoint(x: pinPoint.x + 12, y: pinPoint.y - 15.5))
+  pennant.addLine(to: CGPoint(x: pinPoint.x, y: pinPoint.y - 11))
+  pennant.closeSubpath()
+  ctx.fill(pennant, with: .color(Theme.flag))
+
+  // Tap-to-measure crosshair
+  if let target {
+    let targetPt = proj.screen(target)
+    var leg1 = Path()
+    leg1.move(to: originPoint)
+    leg1.addLine(to: targetPt)
+    ctx.stroke(leg1, with: .color(Theme.ink), lineWidth: 2.2)
+
+    var leg2 = Path()
+    leg2.move(to: targetPt)
+    leg2.addLine(to: pinPoint)
+    ctx.stroke(
+      leg2,
+      with: .color(Theme.ink.opacity(0.65)),
+      style: StrokeStyle(lineWidth: 2, dash: [5, 4])
+    )
+
+    let ring = Path(
+      ellipseIn: CGRect(x: targetPt.x - 15, y: targetPt.y - 15, width: 30, height: 30))
+    ctx.fill(ring, with: .color(Theme.paper.opacity(0.35)))
+    ctx.stroke(ring, with: .color(Theme.ink), lineWidth: 2)
+
+    var ticks = Path()
+    ticks.move(to: CGPoint(x: targetPt.x - 20, y: targetPt.y))
+    ticks.addLine(to: CGPoint(x: targetPt.x - 9, y: targetPt.y))
+    ticks.move(to: CGPoint(x: targetPt.x + 9, y: targetPt.y))
+    ticks.addLine(to: CGPoint(x: targetPt.x + 20, y: targetPt.y))
+    ticks.move(to: CGPoint(x: targetPt.x, y: targetPt.y - 20))
+    ticks.addLine(to: CGPoint(x: targetPt.x, y: targetPt.y - 9))
+    ticks.move(to: CGPoint(x: targetPt.x, y: targetPt.y + 9))
+    ticks.addLine(to: CGPoint(x: targetPt.x, y: targetPt.y + 20))
+    ctx.stroke(ticks, with: .color(Theme.ink), lineWidth: 1.6)
+
+    let centerDot = Path(
+      ellipseIn: CGRect(x: targetPt.x - 3.5, y: targetPt.y - 3.5, width: 7, height: 7))
+    ctx.fill(centerDot, with: .color(Theme.ink))
+  }
+
+  // Golfer position dot (#1D5FBF with white ring)
+  if showGolferDot {
+    if let fix = golferFix, fix.horizontalAccuracy > 0 {
+      let radius = min(44, max(10, fix.horizontalAccuracy * proj.scale))
+      let halo = Path(
+        ellipseIn: CGRect(
+          x: originPoint.x - radius,
+          y: originPoint.y - radius,
+          width: radius * 2,
+          height: radius * 2
+        )
+      )
+      ctx.fill(halo, with: .color(Theme.position.opacity(0.16)))
+    }
+    let dotRect = CGRect(x: originPoint.x - 7.5, y: originPoint.y - 7.5, width: 15, height: 15)
+    ctx.fill(Path(ellipseIn: dotRect), with: .color(Theme.position))
+    ctx.stroke(Path(ellipseIn: dotRect), with: .color(.white), lineWidth: 2.5)
   }
 }
 
 private struct AimMap: View {
-  let layout: Layout, hole: Hole, fix: CLLocation?, live: Bool, meters: Bool, expanded: Bool
+  let layout: Layout
+  let hole: Hole
+  let golferFix: CLLocation?
+  let usingLiveGPS: Bool
+  let meters: Bool
+  let shots: [LoggedShot]
+  let expanded: Bool
+
   @Binding var full: Bool
   @Binding var target: CLLocation?
+  @Binding var targetRevision: Int
   @Binding var pin: CLLocation?
-  @State var settingPin = false
-  var destination: CLLocation { pin ?? hole.green.location }
-  var origin: CLLocation { fix ?? hole.tee.location }
-  var from: String { !live ? "From tee" : fix == nil ? "Tee • No GPS" : "From you" }
-  @State var zoom = 1.0
-  @State var offset = CGSize.zero
+  let onSelectShot: (LoggedShot) -> Void
 
-  @Environment(\.dismiss) var dismiss
-  let colors: [String: Color] = [
-    "wood": Color(0x18593F), "fairway": Color(0x7EBF61), "green": Color(0xC4E875),
-    "tee": Color(0xA2D565), "bunker": Color(0xFFE5A3), "water": Color(0x50B9EC),
-    "stream": Color(0x50B9EC), "cartpath": Color(0xABC1A1),
-  ]
-  func units(_ d: Double) -> String {
-    "\(Int((d/(meters ? 1:0.9144)).rounded())) \(meters ? "m":"yd")"
+  @State private var settingPin = false
+  @State private var zoom = 1.0
+  @State private var offset = CGSize.zero
+
+  var destination: CLLocation { pin ?? hole.green.location }
+  var origin: CLLocation { golferFix ?? hole.tee.location }
+  var originLabel: String { usingLiveGPS && golferFix != nil ? "From you" : "From tee" }
+  var targetToPinLabel: String {
+    pin != nil ? "To pin" : (hole.front == nil ? "To green ≈" : "To center")
   }
-  func surface(_ proj: Projection) -> some View {
-    Canvas { ctx, size in
-      let rect = CGRect(origin: .zero, size: size)
-      ctx.fill(Path(rect), with: .color(Color(0x347B4F)))
-      func path(_ points: [[Double]]) -> Path {
-        var p = Path()
-        p.addLines(points.map { proj.screen($0) })
-        return p
-      }
-      for l in layout.layers {
-        var p = path(l.points)
-        guard p.boundingRect.intersects(rect.insetBy(dx: -4, dy: -4)) else { continue }
-        let color = colors[l.kind] ?? .clear
-        if l.kind == "stream" || l.kind == "cartpath" {
-          ctx.stroke(p, with: .color(color), lineWidth: l.kind == "stream" ? 3 : 1.3)
-        } else {
-          for ring in l.cutouts ?? [] { p.addPath(path(ring)) }
-          ctx.fill(p, with: .color(color), style: FillStyle(eoFill: true))
-          ctx.stroke(p, with: .color(.black.opacity(0.22)), lineWidth: 1)
-        }
-      }
-      let tee = proj.screen(hole.tee.location)
-      let green = proj.screen(destination)
-      if layout.layers.isEmpty {
-        var grid = Path()
-        let step = max(28, 50 * proj.scale)
-        for x in stride(from: 0.0, to: Double(size.width), by: step) {
-          grid.move(to: CGPoint(x: x, y: 0))
-          grid.addLine(to: CGPoint(x: x, y: size.height))
-        }
-        for y in stride(from: 0.0, to: Double(size.height), by: step) {
-          grid.move(to: CGPoint(x: 0, y: y))
-          grid.addLine(to: CGPoint(x: size.width, y: y))
-        }
-        ctx.stroke(grid, with: .color(.white.opacity(0.14)), lineWidth: 1)
-      }
-      if target == nil && pin == nil {
-        let route = path(
-          layout.lines[String(hole.number)] ?? [
-            [hole.tee.lat, hole.tee.lon], [hole.green.lat, hole.green.lon],
-          ])
-        ctx.stroke(route, with: .color(.black.opacity(0.32)), lineWidth: 2.5)
-        ctx.stroke(route, with: .color(.white), style: StrokeStyle(lineWidth: 1.6, dash: [5, 4]))
-      }
-      func dot(_ p: CGPoint, _ r: CGFloat, _ color: Color) {
-        let circle = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
-        ctx.fill(circle, with: .color(color))
-        ctx.stroke(circle, with: .color(.white), lineWidth: 2)
-      }
-      dot(tee, 5, Color(0x17342A))
-      ctx.draw(
-        Text("Tee").font(.caption.bold()).foregroundColor(.white),
-        at: CGPoint(x: tee.x, y: tee.y + 16))
-      dot(green, 4, .red)
-      ctx.draw(
-        Text(Image(systemName: "flag.fill")).font(.headline).foregroundColor(.red),
-        at: CGPoint(x: green.x + 6, y: green.y - 11))
-      if let target {
-        let point = proj.screen(target)
-        func segment(_ a: CGPoint, _ b: CGPoint, _ color: Color) {
-          var line = Path()
-          line.move(to: a)
-          line.addLine(to: b)
-          ctx.stroke(line, with: .color(.black.opacity(0.65)), lineWidth: 4)
-          ctx.stroke(line, with: .color(color), lineWidth: 2.5)
-          if expanded && hypot(b.x - a.x, b.y - a.y) > 100 {
-            let mid = CGPoint(
-              x: min(size.width - 42, max(42, (a.x + b.x) / 2 + 32)),
-              y: min(size.height - 120, max(70, (a.y + b.y) / 2)))
-            let d = proj.location(a).distance(from: proj.location(b))
-            ctx.fill(
-              Path(
-                roundedRect: CGRect(x: mid.x - 38, y: mid.y - 15, width: 76, height: 30),
-                cornerRadius: 15), with: .color(.black.opacity(0.82)))
-            ctx.draw(Text(units(d)).font(.subheadline.bold()).foregroundColor(color), at: mid)
-          }
-        }
-        segment(proj.screen(origin), point, .yellow)
-        segment(point, green, .white)
-        ctx.stroke(
-          Path(ellipseIn: CGRect(x: point.x - 18, y: point.y - 18, width: 36, height: 36)),
-          with: .color(.white), lineWidth: 2)
-        dot(point, 5, .orange)
-      }
-      if live, let fix {
-        let user = proj.screen(fix)
-        let r = max(9, fix.horizontalAccuracy * proj.scale)
-        ctx.fill(
-          Path(ellipseIn: CGRect(x: user.x - r, y: user.y - r, width: 2 * r, height: 2 * r)),
-          with: .color(.blue.opacity(0.22)))
-        dot(user, 8, .blue)
-      }
-    }.allowsHitTesting(false)
+
+  func units(_ distanceMeters: Double) -> String {
+    let val = Int((distanceMeters / (meters ? 1.0 : 0.9144)).rounded())
+    return "\(val) \(meters ? "m" : "yd")"
   }
+
   var body: some View {
     GeometryReader { geo in
       let size = geo.size
-      let proj = Projection(hole, size, zoom, offset)
+      let proj = Projection(hole, size, zoom, offset, bottomInset: expanded ? 64 : 0)
       ZStack {
-        surface(proj)
+        Canvas { ctx, canvasSize in
+          drawHoleSurface(
+            ctx: &ctx,
+            size: canvasSize,
+            proj: proj,
+            layout: layout,
+            hole: hole,
+            destination: destination,
+            golferFix: golferFix,
+            showGolferDot: usingLiveGPS && golferFix != nil,
+            shots: shots,
+            target: target,
+            formatDistance: units
+          )
+        }
+        .allowsHitTesting(false)
+
         MapTouch(
           expanded: expanded,
-          aim: { p in
-            let position = proj.location(p)
-            if settingPin { pin = position } else { target = position }
+          tap: { point in
+            if !settingPin {
+              if let hit = nearestShot(at: point, proj: proj) {
+                onSelectShot(hit)
+                return
+              }
+            }
+            applyAim(at: point, proj: proj)
+          },
+          drag: { point in
+            applyAim(at: point, proj: proj)
           },
           pan: { delta in
             offset.width += delta.width
             offset.height += delta.height
           },
           magnify: { factor, focus in
-            let next = max(0.35, min(8, zoom * factor))
+            let next = max(0.4, min(8.0, zoom * factor))
             let ratio = next / zoom
             offset.width = offset.width * ratio + (focus.x - size.width / 2) * (1 - ratio)
             offset.height = offset.height * ratio + (focus.y - size.height / 2) * (1 - ratio)
             zoom = next
           }
-        ).accessibilityIdentifier("surface").accessibilityLabel("Map. Tap or drag to measure.")
-        VStack {
-          HStack {
-            Text(
-              "Hole \(hole.number) · Par \(hole.par)"
-                + (layout.layers.isEmpty ? " · Yardages only" : "")
-            ).font(.headline).padding(
-              .horizontal, 14
-            ).padding(.vertical, 9).background(.black.opacity(0.56), in: Capsule())
+        )
+        .accessibilityIdentifier("surface")
+        .accessibilityLabel("Hole map. Tap to measure distances or tap a shot marker to edit.")
+
+        VStack(alignment: .leading, spacing: 8) {
+          HStack(alignment: .top) {
+            if target == nil && pin != nil {
+              Text("\(units(origin.distance(from: destination))) to pin")
+                .font(Theme.semiBold(14, relativeTo: .caption))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Theme.paper.opacity(0.95), in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+            }
+
             Spacer()
+
             Button {
               full = !expanded
             } label: {
-              Image(systemName: expanded ? "xmark" : "arrow.up.left.and.arrow.down.right").frame(
-                width: 44, height: 44
-              ).background(.black.opacity(0.55), in: Circle())
-            }.accessibilityLabel(expanded ? "Close map" : "Expand map")
+              Image(systemName: expanded ? "xmark" : "arrow.up.left.and.arrow.down.right")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 44, height: 44)
+                .background(Theme.paper.opacity(0.95), in: Circle())
+                .overlay(Circle().strokeBorder(Theme.line, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(expanded ? "Close map" : "Expand map")
           }
+
           Spacer()
+
+          if let target {
+            // Bottom-anchored two-distance readout card so the green and flag stay unobstructed
+            HStack(spacing: 12) {
+              Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 2) {
+                GridRow(alignment: .firstTextBaseline) {
+                  Text(originLabel)
+                    .font(Theme.regular(14, relativeTo: .caption))
+                    .foregroundStyle(Theme.muted)
+                  Text(units(origin.distance(from: target)))
+                    .font(Theme.condensedScaled(24, relativeTo: .headline))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.ink)
+                    .gridColumnAlignment(.trailing)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(originLabel)
+
+                GridRow(alignment: .firstTextBaseline) {
+                  Text(targetToPinLabel)
+                    .font(Theme.regular(14, relativeTo: .caption))
+                    .foregroundStyle(Theme.muted)
+                  Text(units(target.distance(from: destination)))
+                    .font(Theme.condensedScaled(24, relativeTo: .headline))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.ink)
+                    .gridColumnAlignment(.trailing)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(targetToPinLabel)
+              }
+
+              Button("Clear") {
+                self.target = nil
+              }
+              .font(Theme.semiBold(14, relativeTo: .subheadline))
+              .foregroundStyle(Theme.ink)
+              .padding(.horizontal, 10)
+              .frame(minWidth: 44, minHeight: 44)
+              .background(Theme.line.opacity(0.75), in: RoundedRectangle(cornerRadius: 8))
+              .buttonStyle(.plain)
+              .accessibilityLabel("Clear target")
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 8)
+            .padding(.vertical, 8)
+            .background(Theme.paper.opacity(0.97), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(
+              RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(Theme.line, lineWidth: 1)
+            )
+          }
+
           if expanded {
             if settingPin {
-              Text("Drag the flag to the cup, then tap Done").font(.caption.bold()).padding(8)
-                .background(.black.opacity(0.78), in: Capsule())
+              Text("Tap the cup position on the green, then tap Done")
+                .font(Theme.semiBold(14, relativeTo: .caption))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Theme.paper.opacity(0.95), in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
             }
-            HStack(spacing: 5) {
-              Button(settingPin ? "Done" : "Set pin") { settingPin.toggle() }
+            HStack(spacing: 8) {
+              mapPillButton(settingPin ? "Done" : "Set pin", active: settingPin) {
+                settingPin.toggle()
+              }
               if pin != nil {
-                Button("Reset pin") {
+                mapPillButton("Reset pin") {
                   pin = nil
                   settingPin = false
                 }
               }
-              Button("Fit hole") {
+              mapPillButton("Fit hole") {
                 offset = .zero
                 zoom = 1
                 settingPin = false
               }
               Spacer()
-              if let fix, live, pin == nil {
-                Button("Find me") {
-                  let p = Projection(hole, size, zoom, .zero).screen(fix)
-                  offset = CGSize(width: size.width / 2 - p.x, height: size.height / 2 - p.y)
+              if let golferFix, usingLiveGPS {
+                mapPillButton("Center on me") {
+                  let pt = Projection(hole, size, zoom, .zero).screen(golferFix)
+                  offset = CGSize(width: size.width / 2 - pt.x, height: size.height / 2 - pt.y)
                 }
-              }
-            }.font(.subheadline.bold()).buttonStyle(.borderedProminent).tint(.black.opacity(0.65))
-          }
-          if let target {
-            HStack(spacing: 10) {
-              leg(from, origin.distance(from: target), .yellow)
-              Divider().frame(height: 32).overlay(.white.opacity(0.5))
-              leg(
-                pin != nil ? "To pin" : hole.front == nil ? "To green ≈" : "To center",
-                target.distance(from: destination), .white)
-              Button {
-                self.target = nil
-              } label: {
-                Image(systemName: "xmark.circle.fill").font(.title2).frame(width: 44, height: 44)
-              }.accessibilityLabel("Clear target")
-            }.padding(.leading, 8).padding(.vertical, 4).background(
-              .black.opacity(0.83), in: RoundedRectangle(cornerRadius: 18))
-          } else {
-            HStack {
-              Text(
-                pin == nil
-                  ? "Tap or drag to measure" : units(origin.distance(from: destination)) + " to pin"
-              ).font(.caption.bold()).padding(8).background(
-                .black.opacity(0.55), in: Capsule())
-              Spacer()
-              if live, let fix, !CGRect(origin: .zero, size: size).contains(proj.screen(fix)) {
-                Text("GPS off map").font(.caption.bold()).padding(6).background(
-                  .black.opacity(0.65), in: Capsule())
               }
             }
           }
-        }.foregroundStyle(.white).padding(10)
-      }.clipped()
-    }.background(Color(0x347B4F))
+        }
+        .padding(10)
+      }
+      .clipped()
+    }
+    .background(Theme.mapRough)
   }
-  func leg(_ label: String, _ value: Double, _ color: Color) -> some View {
-    VStack(spacing: 1) {
-      Text(label).font(.caption.weight(.medium))
-      Text(units(value)).font(.headline.monospacedDigit()).foregroundStyle(color)
-    }.lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth: .infinity).allowsHitTesting(false)
-      .accessibilityElement(children: .combine).accessibilityIdentifier(label)
+
+  private func applyAim(at point: CGPoint, proj: Projection) {
+    let loc = proj.location(point)
+    if settingPin {
+      pin = loc
+    } else {
+      target = loc
+      targetRevision += 1
+    }
+  }
+
+  private func nearestShot(at point: CGPoint, proj: Projection) -> LoggedShot? {
+    var best: (shot: LoggedShot, dist: CGFloat)? = nil
+    for shot in shots {
+      guard let location = shot.location else { continue }
+      let pt = proj.screen(location)
+      let d = hypot(pt.x - point.x, pt.y - point.y)
+      if d <= 24 {
+        if best == nil || d < best!.dist {
+          best = (shot, d)
+        }
+      }
+    }
+    return best?.shot
+  }
+
+  private func mapPillButton(_ title: String, active: Bool = false, action: @escaping () -> Void)
+    -> some View
+  {
+    Button(action: action) {
+      Text(title)
+        .font(Theme.semiBold(15, relativeTo: .subheadline))
+        .foregroundStyle(active ? Theme.paper : Theme.ink)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 44)
+        .background(
+          active ? Theme.ink : Theme.paper.opacity(0.95),
+          in: RoundedRectangle(cornerRadius: 10)
+        )
+        .overlay(
+          RoundedRectangle(cornerRadius: 10)
+            .strokeBorder(Theme.ink, lineWidth: active ? 0 : 1.5)
+        )
+    }
+    .buttonStyle(.plain)
   }
 }
 
-// Own one finger inside the map, leaving two fingers for camera movement.
 private struct MapTouch: UIViewRepresentable {
   let expanded: Bool
-  let aim: (CGPoint) -> Void
+  let tap: (CGPoint) -> Void
+  let drag: (CGPoint) -> Void
   let pan: (CGSize) -> Void
   let magnify: (CGFloat, CGPoint) -> Void
+
   func makeCoordinator() -> Handler { Handler(self) }
+
   func makeUIView(context: Context) -> UIView {
-    let v = UIView()
-    let h = context.coordinator
-    let tap = UITapGestureRecognizer(target: h, action: #selector(Handler.aimAt))
-    let move = UIPanGestureRecognizer(target: h, action: #selector(Handler.aimAt))
-    move.maximumNumberOfTouches = 1
-    move.delegate = h
-    v.addGestureRecognizer(tap)
-    v.addGestureRecognizer(move)
+    let view = UIView()
+    let coordinator = context.coordinator
+    let tapGesture = UITapGestureRecognizer(target: coordinator, action: #selector(Handler.onTap))
+    let dragGesture = UIPanGestureRecognizer(target: coordinator, action: #selector(Handler.onDrag))
+    dragGesture.maximumNumberOfTouches = 1
+    dragGesture.delegate = coordinator
+    view.addGestureRecognizer(tapGesture)
+    view.addGestureRecognizer(dragGesture)
     if expanded {
-      let pan = UIPanGestureRecognizer(target: h, action: #selector(Handler.shift))
-      pan.minimumNumberOfTouches = 2
-      pan.delegate = h
-      v.addGestureRecognizer(pan)
-      let scale = UIPinchGestureRecognizer(target: h, action: #selector(Handler.scale))
-      scale.delegate = h
-      v.addGestureRecognizer(scale)
+      let twoFingerPan = UIPanGestureRecognizer(
+        target: coordinator, action: #selector(Handler.onTwoFingerPan))
+      twoFingerPan.minimumNumberOfTouches = 2
+      twoFingerPan.delegate = coordinator
+      view.addGestureRecognizer(twoFingerPan)
+      let pinch = UIPinchGestureRecognizer(target: coordinator, action: #selector(Handler.onPinch))
+      pinch.delegate = coordinator
+      view.addGestureRecognizer(pinch)
     }
-    return v
+    return view
   }
-  func updateUIView(_ v: UIView, context: Context) { context.coordinator.map = self }
+
+  func updateUIView(_ uiView: UIView, context: Context) {
+    context.coordinator.parent = self
+  }
+
   final class Handler: NSObject, UIGestureRecognizerDelegate {
-    var map: MapTouch
-    init(_ map: MapTouch) { self.map = map }
-    @objc func aimAt(_ g: UIGestureRecognizer) {
-      guard let v = g.view, g.state != .cancelled, g.state != .failed else { return }
+    var parent: MapTouch
+    init(_ parent: MapTouch) { self.parent = parent }
+
+    private func clamped(_ g: UIGestureRecognizer) -> CGPoint? {
+      guard let v = g.view, g.state != .cancelled, g.state != .failed else { return nil }
       let p = g.location(in: v)
-      map.aim(CGPoint(x: min(v.bounds.width, max(0, p.x)), y: min(v.bounds.height, max(0, p.y))))
+      return CGPoint(x: min(v.bounds.width, max(0, p.x)), y: min(v.bounds.height, max(0, p.y)))
     }
-    @objc func shift(_ g: UIPanGestureRecognizer) {
-      let p = g.translation(in: g.view)
-      map.pan(CGSize(width: p.x, height: p.y))
+
+    @objc func onTap(_ g: UITapGestureRecognizer) {
+      if let p = clamped(g) { parent.tap(p) }
+    }
+
+    @objc func onDrag(_ g: UIPanGestureRecognizer) {
+      if let p = clamped(g) { parent.drag(p) }
+    }
+
+    @objc func onTwoFingerPan(_ g: UIPanGestureRecognizer) {
+      let delta = g.translation(in: g.view)
+      parent.pan(CGSize(width: delta.x, height: delta.y))
       g.setTranslation(.zero, in: g.view)
     }
-    @objc func scale(_ g: UIPinchGestureRecognizer) {
-      map.magnify(g.scale, g.location(in: g.view))
+
+    @objc func onPinch(_ g: UIPinchGestureRecognizer) {
+      parent.magnify(g.scale, g.location(in: g.view))
       g.scale = 1
     }
+
     func gestureRecognizer(
       _ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
-    ) -> Bool { other.view is UIScrollView }
+    ) -> Bool {
+      other.view is UIScrollView
+    }
+
     func gestureRecognizer(
       _ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
     ) -> Bool {

@@ -1,8 +1,8 @@
 # Club Detector
 
-Private golf tracking prototype. The Mac app recognizes two calibrated acoustic tags. A separate decoder studies tag transmissions, and an offline course tool estimates distances from supplied coordinates. The [iPhone yardage app](docs/atlanta.md) includes offline course search, 54 detailed Atlanta hole maps, two-leg drag measurements, foreground GPS, a manual scorecard and on-demand acoustic club registration. Automatic scoring is planned.
+Private golf tracking prototype. The Mac app recognizes two calibrated acoustic tags. A separate decoder studies tag transmissions, and an offline course tool estimates distances from supplied coordinates. The [iPhone yardage app](docs/atlanta.md) follows the [Yardage UI design spec](docs/ui-design-spec.md): sun-readable light Paper/Ink theme, Barlow typography, single-screen round setup, 54 detailed Atlanta hole maps with tap-to-measure and shot trails, acoustic shot confirmation sheets with pending-shot protection, Front/Back 9 scorecard steppers, three-reading guided sensor registration, and developer ultrasonic diagnostics.
 
-**[Development checklist](ROADMAP.md)** · **[Coverage and yardage design](docs/course-data.md)**
+**[Yardage UI design spec & open questions](docs/ui-design-spec.md)** · **[Development checklist](ROADMAP.md)** · **[Coverage and yardage design](docs/course-data.md)**
 
 [Arccos and 18Birdies feature inventory](docs/recording-backlog.md)
 
@@ -48,3 +48,17 @@ python3 tools/courses.py r3964415 --nine 1 --hole 1 --gps 38.402101 -75.174829
 ```
 
 This example uses a mapped tee and returns 237 / 250 / 264 yards to fixed green targets. Omit GPS for tee mode. Coordinates are latitude then longitude in decimal degrees. Course data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0, via [golf-course-data](https://github.com/shiren358/golf-course-data). The checked snapshot is cached in .data. No network is needed for lookups after setup.
+
+## iPhone shot detection
+
+Follow the [sensor test guide](docs/shot-tracking.md) to register tags, run a palm-tap test, and review automatic detections during play. Only confirmed round events contribute to the score suggestion.
+
+## Lingering field-test & product questions
+
+Full rationale and UX thresholds live in [Open and lingering questions](docs/ui-design-spec.md#open-and-lingering-questions):
+
+- **Pocket & lock-screen ultrasonic sensitivity:** Confirm whether iPhone microphones retain reliable `17.8–18.9 kHz` SNR inside a pocket and under screen lock before adding a separate WidgetKit Live Activity target.
+- **4-hour battery & thermal budget:** Benchmark continuous `48 kHz` FFT + GPS over 18 holes and test whether listening should auto-pause while walking or on the green.
+- **Strike vs club handling:** Pulling a club from the bag wakes the optical sensor; use **Sensor diagnostics → Log raw clip** on the course to test post-impact frequency hop, broadband strike energy, or GPS departure filters.
+- **14-club separation & temperature drift:** Validate the `0.85` match floor and `0.15` margin across a full bag (including putter) in outdoor sun.
+- **Course polygons & units scope:** Decide whether OpenStreetMap + local green overrides suffice versus custom GeoJSON or a licensed provider, and confirm whether to keep the `Yards / Metres` toggle in v1.

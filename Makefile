@@ -12,11 +12,15 @@ data:
 	python3 tools/courses.py
 
 SHOT_SOURCES = iOS/Spectrum.swift iOS/Signature.swift iOS/Engine.swift
-.PHONY: shots fixtures
+.PHONY: shots fixtures replay
 shots:
 	mkdir -p .build
 	swiftc -O $(SHOT_SOURCES) Tests/ShotTests.swift -o .build/shots
 	.build/shots
+replay:
+	mkdir -p .build
+	swiftc -D CHECK_SHOT_ENGINE $(SHOT_SOURCES) Tests/Replay.swift -o .build/replay
+	.build/replay "$(CSV)"
 fixtures:
 	mkdir -p .build
 	swiftc -O $(SHOT_SOURCES) Tests/Fixtures.swift -o .build/fixtures

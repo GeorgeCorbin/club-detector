@@ -1,154 +1,117 @@
-import SwiftUI
+import AVFoundation
 
-final class Tracker: ObservableObject {
-  @Published private(set) var running = false
-  @Published private(set) var status = "Stopped"
-  @Published private(set) var shots = [Shot]()
-  @Published private(set) var error: String?
-  private var session = UUID()
-  private let mic = ScanSession()
-  private var engine = ShotEngine([:])
-  private var hole: Hole?
-  private var since = Date()
-  private let file: URL
-  init(course: String) {
-    file = URL.applicationSupportDirectory.appending(path: "shots-" + course + ".json")
-    if FileManager.default.fileExists(atPath: file.path) {
-      do { shots = try JSONDecoder().decode([Shot].self, from: Data(contentsOf: file)) } catch {
-        self.error = "Cannot read shot history. Tracking paused to protect the file."
-      }
-    }
-  }
-  func save(_ updated: [Shot]) {
-    guard error == nil else { return }
-    do {
-      try FileManager.default.createDirectory(
-        at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-      try JSONEncoder().encode(updated).write(
-        to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-      shots = updated
-    } catch {
-      self.error = "Could not save changes. Check device storage and reopen the course."
-      stop()
-    }
-  }
-  func changeHole(_ value: Hole) {
-    hole = value
-    since = Date()
-    engine = ShotEngine(engine.bag)
-    if running { status = "Waiting for a club" }
-  }
-  func stop() {
-    mic.stop()
-    status = "Stopped"
-  }
-  func start(_ bag: [String: Signature], _ hole: Hole, _ gps: GPS) {
-    guard !running, !bag.isEmpty, error == nil else { return }
-    session = UUID()
-    engine = ShotEngine(bag)
-    changeHole(hole)
-    running = true
-    status = "Starting microphone…"
-    mic.start(
-      stream: { [weak self] frames, date, gap in
-        guard let self, let current = self.hole, date >= self.since else { return }
-        if gap { self.engine = ShotEngine(self.engine.bag) }
-        for (index, frame) in frames.enumerated() {
-          if let event = self.engine.feed(frame) {
-            let delay =
-              Double(self.engine.tick - event.tick + frames.count - index - 1) * 0.002 + 0.011
-            let time = date.addingTimeInterval(-delay)
-            let fix = ShotFix(gps.fix, at: time, near: current.green.location)
-            let shot = Shot(
-              id: UUID(), session: self.session, hole: current.number, time: time, club: event.club,
-              evidence: event.evidence, fix: fix, accepted: event.evidence == .hops)
-            self.save(self.shots + [shot])
-          }
-        }
-        let next = self.engine.armed.map { "Ready • " + $0 } ?? "Waiting for a club"
-        if self.running && self.status != next { self.status = next }
-      },
-      ended: { [weak self] message in
-        self?.running = false
-        self?.status = message
-      })
+private final class AudioProcessor {
+  private var window = Window()
+  private var expected: Int64?
+  func process(_ samples: [Float], _ offset: Int64) -> ([Frame], Bool) {
+    let gap = expected != nil && expected != offset
+    if gap { window = Window() }
+    expected = offset + Int64(samples.count)
+    return (window.process(samples), gap)
   }
 }
 
-struct TrackingPanel: View {
-  @ObservedObject var tracker: Tracker
-  @ObservedObject var gps: GPS
-  let hole: Hole
-  let live: Bool
-  let meters: Bool
-  @AppStorage("registeredTags") var data = Data()
-  @Environment(\.dismiss) var dismiss
-  var bag: [String: Signature] {
-    (try? JSONDecoder().decode([String: Signature].self, from: data)) ?? [:]
+@MainActor
+final class Tracker {
+  private var engine: AVAudioEngine?
+  private var token = 0
+  private var audioActive = false
+  private var observers = [NSObjectProtocol]()
+  private var timer: Timer?
+  private var lastBuffer = Date()
+  func stop() {
+    token += 1
+    timer?.invalidate()
+    timer = nil
+    for observer in observers { NotificationCenter.default.removeObserver(observer) }
+    observers = []
+    if let engine {
+      engine.stop()
+      engine.inputNode.removeTap(onBus: 0)
+    }
+    engine = nil
+    if audioActive {
+      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      audioActive = false
+    }
   }
-  func distance(_ shot: Shot) -> String? {
-    guard let i = tracker.shots.firstIndex(where: { $0.id == shot.id }),
-      let next = tracker.shots.dropFirst(i + 1).first(where: { $0.accepted }),
-      let d = shot.distance(to: next)
-    else { return nil }
-    return "\(Int((meters ? d : d/0.9144).rounded())) \(meters ? "m":"yd") to next shot"
-  }
-  var body: some View {
-    NavigationStack {
-      List {
-        Section {
-          Text(tracker.status).font(.headline)
-          if let error = tracker.error { Text(error).foregroundStyle(.red) }
-          if tracker.running {
-            Button("Stop tracking", role: .destructive) { tracker.stop() }
-          } else if bag.isEmpty {
-            Text("Register a sensor in My bag first.")
-          } else {
-            Button("Start tracking") { tracker.start(bag, hole, gps) }
-          }
-          Text(
-            live
-              ? "GPS on • Only fresh fixes near this hole are saved."
-              : "GPS off • Select Live GPS on the hole screen to include locations."
-          )
-          .font(.footnote)
-        } header: {
-          Text("Hole \(hole.number) • Sensor test")
-        } footer: {
-          Text(
-            "Keep one tag exposed until Ready, then tap it. Listening continues when locked until you stop or leave the course. No audio saved. Tests leave scores unchanged."
-          )
-        }
-        Section("Shot history • This course") {
-          if tracker.shots.isEmpty { Text("No detections yet") }
-          ForEach(tracker.shots.reversed()) { shot in
-            VStack(alignment: .leading, spacing: 5) {
-              Text("Hole \(shot.hole) • \(shot.club) • \(shot.accepted ? "Logged":"Review")").bold()
-              Text(shot.time.formatted(date: .abbreviated, time: .standard)).font(.caption)
-              Text(
-                shot.evidence.rawValue + " • "
-                  + (shot.fix.map { "GPS ±\(Int($0.accuracy.rounded())) m" } ?? "No GPS")
-              ).font(.caption)
-              if let length = distance(shot) { Text(length) }
-              if !shot.accepted {
-                Button("Confirm shot") {
-                  var updated = tracker.shots
-                  if let i = updated.firstIndex(where: { $0.id == shot.id }) {
-                    updated[i].accepted = true
-                    tracker.save(updated)
-                  }
-                }.buttonStyle(.bordered)
-              }
-            }.swipeActions {
-              Button("Delete", role: .destructive) {
-                tracker.save(tracker.shots.filter { $0.id != shot.id })
-              }
-            }
-          }
-        }
-      }.navigationTitle("Shot tracking").navigationBarTitleDisplayMode(.inline).toolbar {
-        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+  func start(stream: @escaping ([Frame], Date, Bool) -> Void, failed: @escaping (String) -> Void) {
+    stop()
+    let id = token
+    do {
+      let session = AVAudioSession.sharedInstance()
+      try session.setCategory(.record, mode: .measurement)
+      try session.setPreferredSampleRate(48000)
+      try session.setActive(true)
+      audioActive = true
+      if let mic = session.availableInputs?.first(where: { $0.portType == .builtInMic }) {
+        try session.setPreferredInput(mic)
       }
+      let e = AVAudioEngine()
+      let node = e.inputNode
+      let fmt = node.outputFormat(forBus: 0)
+      guard fmt.channelCount > 0 && fmt.sampleRate == 48000 else {
+        stop()
+        failed("A 48 kHz input is required. Disconnect headphones and retry.")
+        return
+      }
+      let worker = DispatchQueue(label: "yardage.analysis", qos: .userInitiated)
+      let slots = DispatchSemaphore(value: 4)
+      let processor = AudioProcessor()
+      engine = e
+      node.installTap(onBus: 0, bufferSize: 2048, format: fmt) { [weak self] buffer, time in
+        guard let ptr = buffer.floatChannelData?[0], slots.wait(timeout: .now()) == .success else {
+          return
+        }
+        let samples = Array(UnsafeBufferPointer(start: ptr, count: Int(buffer.frameLength)))
+        let offset = time.sampleTime
+        let end = Date()
+        worker.async { [weak self] in
+          let (frames, gap) = processor.process(samples, offset)
+          DispatchQueue.main.async { [weak self] in
+            defer { slots.signal() }
+            guard let self, self.token == id else { return }
+            self.lastBuffer = end
+            stream(frames, end, gap)
+          }
+        }
+      }
+      try e.start()
+      lastBuffer = Date()
+      for name in [
+        AVAudioSession.interruptionNotification, AVAudioSession.mediaServicesWereResetNotification,
+        NSNotification.Name.AVAudioEngineConfigurationChange,
+      ] {
+        observers.append(
+          NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
+            [weak self] note in
+            MainActor.assumeIsolated {
+              guard let self, self.token == id else { return }
+              if name == .AVAudioEngineConfigurationChange
+                && (note.object as? AVAudioEngine) !== self.engine
+              {
+                return
+              }
+              self.stop()
+              failed("Audio interrupted. Restart listening.")
+            }
+          })
+      }
+      timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
+        MainActor.assumeIsolated {
+          guard let self, self.token == id else {
+            timer.invalidate()
+            return
+          }
+          if self.lastBuffer.timeIntervalSinceNow < -4 {
+            self.stop()
+            failed("Microphone stalled. Restart listening.")
+          }
+        }
+      }
+    } catch {
+      stop()
+      failed(error.localizedDescription)
     }
   }
 }

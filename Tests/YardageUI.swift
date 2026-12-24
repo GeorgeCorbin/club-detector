@@ -1,65 +1,243 @@
 import XCTest
 
 final class YardageUI: XCTestCase {
-  @MainActor func testCourseAndTarget() {
+  private func saveScreenshot(_ app: XCUIApplication, name: String) {
+    let image = app.screenshot()
+    let attachment = XCTAttachment(screenshot: image)
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
+
+    let dir = URL(fileURLWithPath: "/tmp/yardage-ui-shots", isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try? image.pngRepresentation.write(to: dir.appendingPathComponent("\(name).png"))
+  }
+
+  @MainActor func testStartRoundHoleMapShotsAndRegistration() {
     continueAfterFailure = false
     let app = XCUIApplication()
+    app.launchArguments = ["-resetState", "-demoListening", "-enableDemoTap"]
     app.launch()
-    let search = app.textFields.firstMatch
+
+    let search = app.textFields["Search courses"]
     XCTAssertTrue(search.waitForExistence(timeout: 15))
-    func capture(_ title: String) {
-      let shot = XCTAttachment(screenshot: app.screenshot())
-      shot.name = title
-      shot.lifetime = .keepAlways
-      add(shot)
-    }
-    capture("Home")
+    saveScreenshot(app, name: "01-StartRound")
+
+    // Search offline directory for East Lake
     search.tap()
     search.typeText("East Lake")
     let east = app.buttons["w25587469"]
     XCTAssertTrue(east.waitForExistence(timeout: 10))
-    capture("Search")
     east.tap()
-    XCTAssertTrue(app.buttons["Expand map"].waitForExistence(timeout: 5))
-    let tracking = app.buttons["shot-tracking"]
-    XCTAssertTrue(tracking.waitForExistence(timeout: 4))
-    if !tracking.isHittable { app.swipeUp() }
-    tracking.tap()
-    XCTAssertTrue(app.staticTexts["Register a sensor in My bag first."].waitForExistence(timeout: 4))
-    app.buttons["Done"].tap()
-    let point = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.32))
-    point.tap()
-    let clear = app.buttons["Clear target"]
-    XCTAssertTrue(clear.waitForExistence(timeout: 3))
-    let first = app.descendants(matching: .any)["From tee"].firstMatch
-    let old = first.label
-    let second = app.descendants(matching: .any)["To center"].firstMatch
-    let before = second.label
-    point.press(
+    saveScreenshot(app, name: "02-CourseSearch")
+    app.buttons["startRoundButton"].tap()
+
+    // Verify Hole screen, listening toggle, and tap-to-measure
+    let expandMap = app.buttons["Expand map"]
+    XCTAssertTrue(expandMap.waitForExistence(timeout: 5))
+    let statusBadge = app.buttons["listeningStatus"]
+    XCTAssertTrue(statusBadge.exists)
+    XCTAssertTrue(statusBadge.label.contains("Listening"))
+    statusBadge.tap()
+    XCTAssertTrue(statusBadge.label.contains("Paused"))
+    statusBadge.tap()
+    XCTAssertTrue(statusBadge.label.contains("Listening"))
+
+    // Exit to Start round and open detailed Atlanta course (Holmes)
+    app.buttons["roundMenuButton"].tap()
+    let endRound = app.buttons["endRoundButton"]
+    XCTAssertTrue(endRound.waitForExistence(timeout: 4))
+    endRound.tap()
+    let confirmEnd = app.sheets.buttons["End round"]
+    if confirmEnd.waitForExistence(timeout: 2) {
+      confirmEnd.tap()
+    }
+    XCTAssertTrue(search.waitForExistence(timeout: 5))
+    app.buttons["w34772857"].tap()
+    app.buttons["startRoundButton"].tap()
+    XCTAssertTrue(expandMap.waitForExistence(timeout: 5))
+    saveScreenshot(app, name: "03-HoleScreen")
+
+    // Tap and drag on map to measure two legs
+    let mapPoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.42))
+    mapPoint.tap()
+    let clearTarget = app.buttons["Clear target"]
+    XCTAssertTrue(clearTarget.waitForExistence(timeout: 3))
+    let firstLeg = app.descendants(matching: .any)["From tee"].firstMatch
+    let secondLeg = app.descendants(matching: .any)["To center"].firstMatch
+    let oldFirst = firstLeg.label
+    let oldSecond = secondLeg.label
+    mapPoint.press(
       forDuration: 0.12,
-      thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.70, dy: 0.30)))
-    XCTAssertNotEqual(old, first.label)
-    XCTAssertNotEqual(before, second.label)
-    app.buttons["Expand map"].tap()
-    XCTAssertTrue(app.buttons["Close map"].waitForExistence(timeout: 4))
-    XCTAssertTrue(clear.exists)
+      thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.36))
+    )
+    XCTAssertNotEqual(oldFirst, firstLeg.label)
+    XCTAssertNotEqual(oldSecond, secondLeg.label)
+    saveScreenshot(app, name: "04-HoleTapToMeasure")
+
+    // Expand map and set custom pin
+    expandMap.tap()
+    let closeMap = app.buttons["Close map"]
+    XCTAssertTrue(closeMap.waitForExistence(timeout: 4))
     app.buttons["Set pin"].tap()
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.17)).tap()
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
     app.buttons["Done"].tap()
     XCTAssertTrue(app.descendants(matching: .any)["To pin"].firstMatch.exists)
-    app.buttons["Close map"].tap()
-    clear.tap()
-    XCTAssertFalse(clear.exists)
-    app.buttons["Next hole"].tap()
-    app.buttons.matching(NSPredicate(format: "label CONTAINS 'East Lake'")).firstMatch.tap()
-    XCTAssertTrue(search.waitForExistence(timeout: 4))
+    saveScreenshot(app, name: "05-ExpandedMapPin")
+    closeMap.tap()
+    clearTarget.tap()
+    XCTAssertFalse(clearTarget.exists)
+
+    // Manual Mark shot -> Club picker
+    app.buttons["Mark shot"].tap()
+    let driverPill = app.buttons["club.Driver"]
+    XCTAssertTrue(driverPill.waitForExistence(timeout: 4))
+    saveScreenshot(app, name: "06-ClubPicker")
+    driverPill.tap()
+    XCTAssertTrue(app.staticTexts["Saved Driver"].waitForExistence(timeout: 3))
+
+    // Scorecard with Front 9 / Back 9 switch and stroke/putt steppers
+    app.buttons["Scorecard"].tap()
+    let hole1ScoreRow = app.buttons["scoreRow.1"]
+    XCTAssertTrue(hole1ScoreRow.waitForExistence(timeout: 4))
+    saveScreenshot(app, name: "07-Scorecard")
+    hole1ScoreRow.tap()
+    let saveScore = app.buttons["Save score"]
+    XCTAssertTrue(saveScore.waitForExistence(timeout: 4))
+    saveScreenshot(app, name: "08-ScoreStepperSheet")
+    app.buttons["Increase strokes"].tap()
+    saveScore.tap()
+    XCTAssertTrue(hole1ScoreRow.waitForExistence(timeout: 3))
+    app.buttons["Nine, Back 9"].tap()
+    XCTAssertTrue(app.buttons["scoreRow.10"].waitForExistence(timeout: 3))
+    app.buttons["Back to hole"].tap()
+
+    // Round summary, Diagnostics, Clubs and sensors, and 3-tap Registration
+    app.buttons["roundMenuButton"].tap()
+    let diagButton = app.buttons["sensorDiagnosticsButton"]
+    XCTAssertTrue(diagButton.waitForExistence(timeout: 4))
+    saveScreenshot(app, name: "09-RoundSummary")
+
+    diagButton.tap()
+    XCTAssertTrue(app.staticTexts["Sensor diagnostics"].waitForExistence(timeout: 4))
+    saveScreenshot(app, name: "10-SensorDiagnostics")
+    app.buttons["Done"].tap()
+
+    app.buttons["openClubsAndSensorsButton"].tap()
+    let addSensor = app.buttons["addClubSensorButton"]
+    XCTAssertTrue(addSensor.waitForExistence(timeout: 4))
+    saveScreenshot(app, name: "11-ClubsAndSensors")
+
+    addSensor.tap()
+    let sevenIron = app.buttons["register.7 iron"]
+    XCTAssertTrue(sevenIron.waitForExistence(timeout: 4))
+    saveScreenshot(app, name: "12-RegisterChooseClub")
+    sevenIron.tap()
+
+    let simTap = app.buttons["simulateSensorTapButton"]
+    XCTAssertTrue(simTap.waitForExistence(timeout: 4))
+    saveScreenshot(app, name: "13-RegisterCapture")
+    simTap.tap()
+    simTap.tap()
+    simTap.tap()
+
+    let saveSensor = app.buttons["saveSensorButton"]
+    XCTAssertTrue(saveSensor.waitForExistence(timeout: 4))
+    saveScreenshot(app, name: "14-RegisterConfirm")
+    saveSensor.tap()
+
+    XCTAssertTrue(app.staticTexts["Sensor registered"].waitForExistence(timeout: 4))
+    app.buttons["Done"].tap()
+  }
+
+  @MainActor func testShotHeardPendingBannerAndWeakGPS() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-resetState", "-demoListening", "-demoTeeShot", "-demoShotHeard", "-demoWeakGPS",
+    ]
+    app.launch()
+
+    let start = app.buttons["startRoundButton"]
+    XCTAssertTrue(start.waitForExistence(timeout: 15))
     app.buttons["w34772857"].tap()
-    XCTAssertTrue(app.buttons["Expand map"].waitForExistence(timeout: 5))
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.53, dy: 0.32)).tap()
-    XCTAssertTrue(clear.waitForExistence(timeout: 3))
-    capture("Target")
-    app.buttons["Expand map"].tap()
-    XCTAssertTrue(app.buttons["Close map"].waitForExistence(timeout: 4))
-    capture("Expanded")
+    start.tap()
+
+    let heardClub = app.staticTexts["heardClubTitle"]
+    XCTAssertTrue(heardClub.waitForExistence(timeout: 6))
+    XCTAssertEqual(heardClub.label, "7 iron")
+    saveScreenshot(app, name: "15-ShotHeardHighConfidence")
+
+    // Defer Shot heard sheet so it stays pending (never saved automatically)
+    app.buttons["deferShotButton"].tap()
+    let reviewBtn = app.buttons["reviewPendingShotButton"]
+    XCTAssertTrue(reviewBtn.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["locationApproximateLabel"].exists)
+    saveScreenshot(app, name: "16-PendingBannerAndWeakGPS")
+
+    reviewBtn.tap()
+    let saveShot = app.buttons["Save shot"]
+    XCTAssertTrue(saveShot.waitForExistence(timeout: 4))
+    saveShot.tap()
+    XCTAssertTrue(app.staticTexts["Saved 7 iron"].waitForExistence(timeout: 3))
+    saveScreenshot(app, name: "18-HoleShotTrail")
+  }
+
+  @MainActor func testSensorEngineAndPendingRecovery() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-resetState", "-demoListening", "-seedDemoBag", "-replayImpact"]
+    app.launch()
+    let start = app.buttons["startRoundButton"]
+    XCTAssertTrue(start.waitForExistence(timeout: 15))
+    app.buttons["Clubs and sensors"].tap()
+    let test = app.buttons["Test"]
+    XCTAssertTrue(test.waitForExistence(timeout: 5), app.debugDescription)
+    test.tap()
+    let hit = app.descendants(matching: .any).matching(
+      NSPredicate(format: "label CONTAINS 'Last test' AND label CONTAINS '7 iron'")
+    ).firstMatch
+    XCTAssertTrue(hit.waitForExistence(timeout: 5))
+    saveScreenshot(app, name: "19-TestHit")
+    app.buttons["Stop"].tap()
+    app.buttons["Done"].tap()
+    app.buttons["w34772857"].tap()
+    start.tap()
+    let club = app.staticTexts["heardClubTitle"]
+    XCTAssertTrue(club.waitForExistence(timeout: 5))
+    XCTAssertEqual(club.label, "7 iron")
+    XCTAssertTrue(app.staticTexts["No reliable GPS position"].exists)
+    app.buttons["deferShotButton"].tap()
+    let review = app.buttons["reviewPendingShotButton"]
+    XCTAssertTrue(review.waitForExistence(timeout: 5))
+    app.terminate()
+    app.launchArguments = ["-demoListening"]
+    app.launch()
+    XCTAssertTrue(start.waitForExistence(timeout: 15))
+    app.buttons["w34772857"].tap()
+    start.tap()
+    XCTAssertTrue(review.waitForExistence(timeout: 5))
+    review.tap()
+    XCTAssertTrue(club.waitForExistence(timeout: 5))
+    app.buttons["Not a shot"].tap()
+    XCTAssertTrue(review.waitForNonExistence(timeout: 4))
+  }
+
+  @MainActor func testUncertainShotHeardChoice() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-resetState", "-demoListening", "-demoUncertainShot"]
+    app.launch()
+
+    let start = app.buttons["startRoundButton"]
+    XCTAssertTrue(start.waitForExistence(timeout: 15))
+    app.buttons["w34772857"].tap()
+    start.tap()
+
+    let choice = app.buttons["Save shot with 8 iron"]
+    XCTAssertTrue(choice.waitForExistence(timeout: 6))
+    saveScreenshot(app, name: "17-ShotHeardUncertain")
+    choice.tap()
+    XCTAssertTrue(app.staticTexts["Saved 8 iron"].waitForExistence(timeout: 3))
   }
 }

@@ -3,81 +3,346 @@ import SwiftUI
 struct Scorecard: View {
   let course: Course
   @Binding var index: Int
-  @Environment(\.dismiss) var dismiss
-  @AppStorage private var saved: Data
-  @State private var clear = false
-  init(course: Course, index: Binding<Int>) {
-    self.course = course
-    _index = index
-    _saved = AppStorage(wrappedValue: Data(), "scores." + course.id)
+  @ObservedObject var store: RoundStore
+  @Environment(\.dismiss) private var dismiss
+
+  @State private var showingBackNine: Bool = false
+  @State private var editingHoleIndex: Int? = nil
+  @State private var confirmingClear = false
+
+  private var allScores: [HoleScore] {
+    store.scores(for: course)
   }
-  var scores: [Int] {
-    (try? JSONDecoder().decode([Int].self, from: saved))
-      ?? Array(repeating: 0, count: course.holes.count)
+
+  private var visibleIndices: Range<Int> {
+    guard course.holes.count > 9 else { return 0..<course.holes.count }
+    return showingBackNine ? 9..<min(18, course.holes.count) : 0..<9
   }
-  func set(_ i: Int, _ n: Int) {
-    var s = scores
-    s[i] = n
-    saved = (try? JSONEncoder().encode(s)) ?? saved
+
+  private var summaryMetrics: (strokes: Int, diff: Int, putts: Int, played: Int) {
+    let scores = allScores
+    var totalStrokes = 0
+    var totalPar = 0
+    var totalPutts = 0
+    var playedCount = 0
+    for i in scores.indices where scores[i].strokes > 0 {
+      totalStrokes += scores[i].strokes
+      totalPar += course.holes[i].par
+      totalPutts += scores[i].putts
+      playedCount += 1
+    }
+    return (totalStrokes, totalStrokes - totalPar, totalPutts, playedCount)
   }
+
+  private func relationText(_ diff: Int, played: Int) -> String {
+    guard played > 0 else { return "Even" }
+    if diff == 0 { return "E" }
+    return diff > 0 ? "+\(diff)" : "\(diff)"
+  }
+
   var body: some View {
-    let s = scores
-    let played = s.indices.filter { s[$0] > 0 }
-    let total = s.reduce(0, +)
-    let diff = total - played.reduce(0) { $0 + course.holes[$1].par }
-    NavigationStack {
-      VStack(alignment: .leading) {
-        Text(course.name).font(.headline)
-        Text(
-          "\(total) strokes   •   \(diff>0 ? "+":"")\(diff) to par   •   \(played.count)/\(s.count)"
-        )
-        .font(.subheadline)
-      }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
-      List {
-        let h = course.holes[index]
-        Section("Hole \(h.number) • Par \(h.par)") {
-          HStack {
-            Button {
-              set(index, max(0, s[index] - 1))
-            } label: {
-              Image(systemName: "minus.circle.fill").font(.title).frame(width: 50, height: 50)
-            }.disabled(s[index] == 0).accessibilityLabel("Subtract stroke")
-            Spacer()
-            Text(s[index] == 0 ? "—" : String(s[index])).font(.largeTitle.bold())
-            Spacer()
-            Button {
-              set(index, s[index] + 1)
-            } label: {
-              Image(systemName: "plus.circle.fill").font(.title).frame(width: 50, height: 50)
-            }.accessibilityLabel("Add stroke")
-          }.buttonStyle(.borderless)
-          Button("Set to par") { set(index, h.par) }
-        }
-        Section("Tap a hole to edit") {
-          ForEach(s.indices, id: \.self) { i in
-            Button {
-              index = i
-            } label: {
-              HStack {
-                Text("Hole \(course.holes[i].number)")
-                Spacer()
-                Text("Par \(course.holes[i].par)").foregroundStyle(.secondary)
-                Text(s[i] == 0 ? "—" : String(s[i])).bold().frame(width: 46)
-                if index == i { Image(systemName: "checkmark") }
-              }
+    let scores = allScores
+    let metrics = summaryMetrics
+
+    VStack(spacing: 0) {
+      VStack(alignment: .leading, spacing: 12) {
+        HStack(alignment: .firstTextBaseline) {
+          Text("Scorecard")
+            .font(Theme.condensedScaled(44, relativeTo: .largeTitle))
+            .foregroundStyle(Theme.ink)
+          Spacer()
+          if metrics.played > 0 {
+            Button("Clear") {
+              confirmingClear = true
             }
+            .font(Theme.semiBold(15, relativeTo: .subheadline))
+            .foregroundStyle(Theme.flag)
+            .frame(minWidth: 44, minHeight: 44)
+            .buttonStyle(.plain)
           }
         }
-        Section {
-          Button("Clear scores for new round", role: .destructive) { clear = true }
-        } footer: {
-          Text("One scorecard per course, saved automatically on this phone.")
+
+        // Totals strip
+        HStack(alignment: .lastTextBaseline, spacing: 16) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(course.name)
+              .font(Theme.semiBold(17))
+              .foregroundStyle(Theme.ink)
+              .lineLimit(1)
+            Text(
+              metrics.played == 0
+                ? "Tap any hole to enter strokes and putts"
+                : "\(metrics.played) of \(course.holes.count) holes · \(metrics.putts) putts"
+            )
+            .font(Theme.regular(14, relativeTo: .subheadline))
+            .foregroundStyle(Theme.muted)
+          }
+          Spacer()
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(metrics.played == 0 ? "—" : "\(metrics.strokes)")
+              .font(Theme.condensedScaled(36, relativeTo: .title))
+              .monospacedDigit()
+              .foregroundStyle(Theme.ink)
+            Text("(\(relationText(metrics.diff, played: metrics.played)))")
+              .font(Theme.condensedScaled(26, relativeTo: .title2))
+              .foregroundStyle(Theme.muted)
+          }
         }
-      }.navigationTitle("Scorecard").navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("Done") { dismiss() } }
-        .confirmationDialog(
-          "Clear all scores for this course?", isPresented: $clear, titleVisibility: .visible
-        ) { Button("Clear scores", role: .destructive) { saved = Data() } }
+
+        if course.holes.count > 9 {
+          YardageSegmentedControl(
+            label: "Nine",
+            options: [("Front 9", false), ("Back 9", true)],
+            selection: $showingBackNine
+          )
+        }
+      }
+      .padding(.horizontal, 20)
+      .padding(.top, 14)
+      .padding(.bottom, 10)
+
+      Divider().overlay(Theme.line)
+
+      ScrollView {
+        VStack(spacing: 0) {
+          ForEach(visibleIndices, id: \.self) { i in
+            holeRow(holeIndex: i, score: scores[i])
+          }
+
+          // Nine subtotal row
+          let ninePlayed = visibleIndices.filter { scores[$0].strokes > 0 }
+          let nineStrokes = ninePlayed.reduce(0) { $0 + scores[$1].strokes }
+          let ninePar = visibleIndices.reduce(0) { $0 + course.holes[$1].par }
+          let ninePutts = ninePlayed.reduce(0) { $0 + scores[$1].putts }
+
+          HStack {
+            VStack(alignment: .leading, spacing: 2) {
+              Text(
+                course.holes.count > 9
+                  ? (showingBackNine ? "Back 9 total" : "Front 9 total")
+                  : "Total"
+              )
+              .font(Theme.semiBold(17))
+              .foregroundStyle(Theme.ink)
+              Text(
+                "Par \(ninePar)"
+                  + (ninePlayed.isEmpty ? "" : " · \(ninePutts) putts")
+              )
+              .font(Theme.regular(14, relativeTo: .subheadline))
+              .foregroundStyle(Theme.muted)
+            }
+            Spacer()
+            Text(ninePlayed.isEmpty ? "—" : "\(nineStrokes)")
+              .font(Theme.condensedScaled(30, relativeTo: .title2))
+              .monospacedDigit()
+              .foregroundStyle(Theme.ink)
+          }
+          .padding(.vertical, 14)
+          .frame(minHeight: 56)
+        }
+        .padding(.horizontal, 20)
+      }
+
+      VStack(spacing: 8) {
+        Divider().overlay(Theme.line)
+        PrimaryButton(title: "Back to hole") {
+          dismiss()
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 6)
+        .padding(.bottom, 16)
+      }
+      .background(Theme.paper)
+    }
+    .background(Theme.paper.ignoresSafeArea())
+    .preferredColorScheme(.light)
+    .onAppear {
+      showingBackNine = index >= 9 && course.holes.count > 9
+    }
+    .sheet(
+      isPresented: Binding(
+        get: { editingHoleIndex != nil },
+        set: { if !$0 { editingHoleIndex = nil } }
+      )
+    ) {
+      if let holeIdx = editingHoleIndex {
+        HoleScoreEditorSheet(
+          course: course,
+          holeIndex: holeIdx,
+          isCurrentHole: holeIdx == index,
+          store: store,
+          onJumpToHole: {
+            index = holeIdx
+            editingHoleIndex = nil
+            dismiss()
+          }
+        )
+        .presentationDetents([.height(370)])
+        .presentationDragIndicator(.hidden)
+        .presentationCornerRadius(20)
+        .presentationBackground(Theme.paper)
+      }
+    }
+    .confirmationDialog(
+      "Clear all scores and logged shots for this round?",
+      isPresented: $confirmingClear,
+      titleVisibility: .visible
+    ) {
+      Button("Clear round", role: .destructive) {
+        store.clearRound(for: course)
+      }
+    }
+  }
+
+  private func holeRow(holeIndex: Int, score: HoleScore) -> some View {
+    let hole = course.holes[holeIndex]
+    let loggedCount = store.shots(for: course, holeNumber: hole.number).count
+    let isCurrent = holeIndex == index
+
+    var detail = "Par \(hole.par)"
+    if score.strokes > 0 {
+      detail += " · \(score.putts) \(score.putts == 1 ? "putt" : "putts")"
+    } else if loggedCount > 0 {
+      detail += " · \(loggedCount) \(loggedCount == 1 ? "shot" : "shots") logged"
+    }
+
+    let delta = score.strokes - hole.par
+    let deltaText: String? =
+      score.strokes > 0
+      ? (delta == 0 ? "E" : (delta > 0 ? "+\(delta)" : "\(delta)"))
+      : nil
+
+    return Button {
+      editingHoleIndex = holeIndex
+    } label: {
+      VStack(spacing: 0) {
+        HStack(spacing: 12) {
+          VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+              Text("Hole \(hole.number)")
+                .font(Theme.semiBold(17))
+                .foregroundStyle(Theme.ink)
+              if isCurrent {
+                Text("Playing")
+                  .font(Theme.semiBold(12, relativeTo: .caption))
+                  .foregroundStyle(Theme.green)
+                  .padding(.horizontal, 7)
+                  .padding(.vertical, 2)
+                  .background(Theme.greenTint, in: Capsule())
+              }
+            }
+            Text(detail)
+              .font(Theme.regular(14, relativeTo: .subheadline))
+              .foregroundStyle(Theme.muted)
+          }
+          Spacer()
+          if let deltaText {
+            Text(deltaText)
+              .font(Theme.semiBold(14, relativeTo: .subheadline))
+              .foregroundStyle(delta < 0 ? Theme.green : Theme.muted)
+          }
+          Text(score.strokes == 0 ? "—" : "\(score.strokes)")
+            .font(Theme.condensedScaled(30, relativeTo: .title2))
+            .monospacedDigit()
+            .foregroundStyle(Theme.ink)
+            .frame(minWidth: 34, alignment: .trailing)
+        }
+        .padding(.vertical, 5)
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
+
+        Rectangle()
+          .fill(Theme.line)
+          .frame(height: 1)
+      }
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("scoreRow.\(hole.number)")
+    .accessibilityLabel(
+      "Hole \(hole.number), \(detail), "
+        + (score.strokes == 0 ? "no score yet" : "\(score.strokes) strokes")
+    )
+  }
+}
+
+private struct HoleScoreEditorSheet: View {
+  let course: Course
+  let holeIndex: Int
+  let isCurrentHole: Bool
+  @ObservedObject var store: RoundStore
+  let onJumpToHole: () -> Void
+  @Environment(\.dismiss) private var dismiss
+
+  @State private var strokes: Int = 4
+  @State private var putts: Int = 2
+
+  private var hole: Hole { course.holes[holeIndex] }
+  private var existing: HoleScore { store.scores(for: course)[holeIndex] }
+
+  var body: some View {
+    VStack(spacing: 14) {
+      SheetHandle()
+
+      HStack {
+        Text("Hole \(hole.number) · Par \(hole.par)")
+          .font(Theme.semiBold(18))
+          .foregroundStyle(Theme.ink)
+        Spacer()
+        if existing.strokes > 0 {
+          Button("Clear hole") {
+            store.setScore(for: course, holeIndex: holeIndex, strokes: 0, putts: 2)
+            dismiss()
+          }
+          .font(Theme.semiBold(14, relativeTo: .subheadline))
+          .foregroundStyle(Theme.flag)
+          .frame(minHeight: 44)
+          .buttonStyle(.plain)
+        }
+      }
+
+      StepperRow(
+        title: "Strokes",
+        detail: "Total strokes on Hole \(hole.number)",
+        valueText: "\(strokes)",
+        canDecrement: strokes > 1,
+        decrement: { strokes = max(1, strokes - 1) },
+        increment: { strokes += 1 }
+      )
+
+      Divider().overlay(Theme.line)
+
+      StepperRow(
+        title: "Putts",
+        detail: "Strokes on the green",
+        valueText: "\(putts)",
+        canDecrement: putts > 0,
+        decrement: { putts = max(0, putts - 1) },
+        increment: {
+          putts += 1
+          if strokes < putts { strokes = putts }
+        }
+      )
+
+      HStack(spacing: 12) {
+        if !isCurrentHole {
+          SecondaryButton(title: "Open Hole \(hole.number)") {
+            onJumpToHole()
+          }
+        }
+        PrimaryButton(title: "Save score") {
+          store.setScore(for: course, holeIndex: holeIndex, strokes: strokes, putts: putts)
+          dismiss()
+        }
+      }
+    }
+    .padding(.horizontal, 20)
+    .padding(.bottom, 24)
+    .background(Theme.paper)
+    .preferredColorScheme(.light)
+    .onAppear {
+      let suggestion = store.defaultScoreSuggestion(for: course, holeIndex: holeIndex)
+      strokes = max(1, suggestion.strokes)
+      putts = suggestion.putts
     }
   }
 }

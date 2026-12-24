@@ -23,19 +23,21 @@ First milestone — walk one mapped hole with airplane mode enabled, see credibl
 
 ## P1 • Listen continuously during a round
 
-- [ ] Replace trial buttons with an explicit round start and stop. Track idle, awake, identified, candidate impact and cooldown states. Expire stale identity before the next club.
+- [x] Start and pause continuous listening with a round. Require repeated identity readings, expire stale identity and wait for a new identification after each event. See the [sensor test guide](docs/shot-tracking.md).
 - [ ] Handle sample-rate changes, route changes, calls, interruptions and lock-screen behavior. Benchmark battery and heat for four hours.
 - [ ] Keep processing on device. Store derived events only by default. Include a visible listening indicator and delete/export controls.
 
 ## P1 • Separate strikes from handling and practice swings
 
 - [ ] Collect labeled ball strikes, palm taps, turf contacts, bag chatter, misses and practice swings with the phone in different pockets.
-- [ ] Compare post-hit frequency jumps against prior club identity. Test alternate putter frames independently. Test whether short impact-band energy adds value without storing speech.
+- [x] Combine club identity with post-impact hops, sustained tone changes or alternate putter patterns. Replay reference recordings offline.
+- [ ] Improve weak putter recognition and measure the effect of impact-band energy on real strikes.
 - [ ] Deduplicate repeated signals without merging rapid putts. Measure false shots per hour and missed shots by club on new rounds. Prompt for ambiguous cases.
 
 ## P1 • Record and correct a round
 
-- [ ] Save shot time, club, position, accuracy, hole and evidence locally. Pair consecutive confirmed locations on the same hole for total distance. Mark drops, penalties, provisional balls and pickups.
+- [x] Save shot time, club, optional position and accuracy, hole and evidence locally. Pair consecutive confirmed locations on the same hole and session.
+- [ ] Mark drops, provisional balls and pickups alongside existing penalty and recovery tags.
 - [ ] Support add, move, undo, change club and remove. Require a marked finish for the last shot. Never label GPS displacement as carry.
 - [ ] Recover after app termination, test offline export and deletion, and reconcile one complete nine against a handwritten log.
 - [ ] [Send completed scorecards from Yardage to 18Birdies](docs/recording-backlog.md#integration-request--send-yardage-scores-to-18birdies) and verify the saved round.

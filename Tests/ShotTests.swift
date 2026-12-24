@@ -26,7 +26,10 @@ import Foundation
     let steady = Array(repeating: carrier, count: 700)
     precondition(run(rest + steady).isEmpty)
     precondition(run(rest + quiet + [bang] + steady).isEmpty)
-    precondition(run(rest + [bang] + steady).map { $0.evidence } == [.tap])
+    precondition(run(rest + [bang] + steady).map { $0.evidence } == [.tone])
+    precondition(run(rest + [bang] + quiet).isEmpty)
+    var bench = ShotEngine(["SW": sig], includeTaps: true)
+    precondition((rest + [bang] + quiet).compactMap { bench.feed($0)?.evidence } == [.tap])
     for period in [30, 40, 50, 61] {
       let hops = (0..<1600).map { i in
         i % period < period - 10 ? carrier : Frame(peak: (19200, -61, 18), impact: -75)
@@ -53,20 +56,21 @@ import Foundation
         && fix(0, 5, 33.2) == nil)
     let session = UUID()
     func shot(
-      _ position: ShotFix?, _ seconds: Double, _ hole: Int = 1, _ id: UUID = session,
-      _ accepted: Bool = true
-    ) -> Shot {
-      Shot(
-        id: UUID(), session: id, hole: hole, time: date.addingTimeInterval(seconds), club: "SW",
-        evidence: .hops, fix: position, accepted: accepted)
+      _ position: ShotFix?, _ seconds: Double, _ hole: Int = 1, _ id: UUID = session
+    ) -> LoggedShot {
+      LoggedShot(
+        holeNumber: hole, club: "SW", lat: position?.lat, lon: position?.lon,
+        timestamp: date.addingTimeInterval(seconds), session: id, accuracy: position?.accuracy,
+        fixTimestamp: position?.timestamp, evidence: .hops)
     }
     let first = shot(fix(), 0)
     let next = shot(fix(0, 6, 33.761), 60)
-    let decoded = try JSONDecoder().decode([Shot].self, from: JSONEncoder().encode([first, next]))
+    let decoded = try JSONDecoder().decode(
+      [LoggedShot].self, from: JSONEncoder().encode([first, next]))
     precondition((110...112).contains(decoded[0].distance(to: decoded[1])!))
     for other in [
       shot(nil, 20), shot(fix(), 10, 2), shot(fix(), 10, 1, UUID()),
-      shot(fix(), 10, 1, session, false), shot(fix(), -1),
+      shot(fix(), -1),
     ] { precondition(first.distance(to: other) == nil) }
     print("Passed shot gating, cooldown, GPS, storage and distance checks")
   }
