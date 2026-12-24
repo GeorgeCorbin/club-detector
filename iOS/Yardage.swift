@@ -52,7 +52,7 @@ final class GPS: NSObject, ObservableObject, CLLocationManagerDelegate {
   var body: some Scene { WindowGroup { Round() } }
 }
 extension Color {
-  fileprivate init(_ rgb: Int) {
+  init(_ rgb: Int) {
     self.init(
       red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255,
       blue: Double(rgb & 255) / 255)
@@ -62,111 +62,15 @@ private let pine = Color(0x083D34)
 private let sky = Color(0xD6ECF5)
 private let dusk = Color(0x142F46)
 
-// A decorative landscape, independent of the course geometry.
-private struct Links: View {
-  let dark: Bool
-  var body: some View {
-    Canvas { c, size in
-      c.scaleBy(x: size.width / 400, y: size.height / 250)
-      func oval(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ color: Int) {
-        c.fill(Path(ellipseIn: CGRect(x: x, y: y, width: w, height: h)), with: .color(Color(color)))
-      }
-      func polygon(_ points: [CGPoint], _ color: Int) {
-        var p = Path()
-        p.addLines(points)
-        p.closeSubpath()
-        c.fill(p, with: .color(Color(color)))
-      }
-      func land(_ y: Double, _ a: Double, _ b: Double, _ end: Double, _ color: Int) {
-        var p = Path()
-        p.move(to: CGPoint(x: 0, y: y))
-        p.addCurve(
-          to: CGPoint(x: 400, y: end), control1: CGPoint(x: 155, y: a),
-          control2: CGPoint(x: 280, y: b))
-        p.addLine(to: CGPoint(x: 400, y: 251))
-        p.addLine(to: CGPoint(x: 0, y: 251))
-        p.closeSubpath()
-        c.fill(p, with: .color(Color(color)))
-      }
-      let gradient = Gradient(
-        colors: dark ? [dusk, Color(0x355677), Color(0xBE928D)] : [sky, Color(0xFFF5D5)])
-      c.fill(
-        Path(CGRect(x: 0, y: 0, width: 400, height: 164)),
-        with: .linearGradient(gradient, startPoint: .zero, endPoint: CGPoint(x: 0, y: 155)))
-      oval(247, 42, 62, 62, 0xFFF6CC)
-      for (x, y) in [(172.0, 77.0), (302, 41), (85, 107)] {
-        for (dx, dy, w, h) in [
-          (0.0, 0.0, 85.0, 5.0), (16, -4, 42, 10), (29, -9, 23, 14), (45, -3, 22, 8),
-        ] { oval(x + dx, y + dy, w, h, dark ? 0x70859D : 0xFFFDF2) }
-      }
-      land(138, 104, 155, 87, 0x92BDB2)
-      land(120, 158, 96, 125, 0x689D87)
-      func tree(_ x: Double, _ y: Double, _ h: Double, _ color: Int) {
-        var p = Path()
-        p.addRect(CGRect(x: x - h * 0.018, y: y - h * 0.23, width: h * 0.036, height: h * 0.23))
-        for i in 0..<6 {
-          let z = Double(i)
-          let w = h * (0.068 + z * 0.022)
-          let t = y - h + z * h * 0.11
-          p.move(to: .init(x: x, y: t))
-          p.addLine(to: .init(x: x - w, y: t + h * 0.26))
-          p.addLine(to: .init(x: x + w, y: t + h * 0.26))
-          p.closeSubpath()
-        }
-        c.fill(p, with: .color(Color(color)), style: FillStyle(eoFill: false))
-      }
-      for i in 0...78 {
-        let x = Double(i) * 5.3
-        let y = 146 + 9 * sin(x / 54)
-        let h = 31 + 9 * cos(x / 29) + 6 * sin(x * 2.7)
-        tree(x, y, h, i % 3 == 1 ? 0x397A65 : 0x468774)
-      }
-      land(138, 165, 118, 140, 0x9FBF56)
-      for (x, h) in [
-        (0.0, 73.0), (16, 50), (34, 55), (57, 50), (68, 34), (368, 74), (385, 108), (402, 95),
-        (342, 53), (326, 46),
-      ] {
-        tree(x, 158, h, 0x155744)
-      }
-      land(143, 195, 128, 158, 0x579547)
-      land(170, 142, 195, 149, 0x84B947)
-      oval(28, 167, 85, 15, 0x376F3E)
-      oval(27, 170, 86, 14, 0xFFE8B1)
-      oval(300, 161, 115, 18, 0x326638)
-      oval(298, 164, 120, 17, 0xFFE8B1)
-      land(186, 165, 198, 175, 0x408647)
-      oval(47, 169, 317, 54, 0x73B44A)
-      oval(62, 172, 286, 44, 0xB8D95E)
-      oval(78, 176, 254, 36, 0xA6D35F)
-      polygon(
-        [CGPoint(x: 251, y: 196), CGPoint(x: 316, y: 203), CGPoint(x: 251, y: 193)], 0x73AD4D)
-      oval(244, 192, 14, 4, 0x184735)
-      c.fill(Path(CGRect(x: 249.6, y: 76, width: 2.8, height: 118)), with: .color(pine))
-      for y in [108, 137, 166] {
-        c.fill(Path(CGRect(x: 249.6, y: Double(y), width: 2.8, height: 14)), with: .color(.white))
-      }
-      var flag = Path()
-      flag.move(to: CGPoint(x: 251, y: 76))
-      flag.addCurve(
-        to: CGPoint(x: 306, y: 88), control1: CGPoint(x: 273, y: 65),
-        control2: CGPoint(x: 281, y: 91))
-      flag.addCurve(
-        to: CGPoint(x: 251, y: 105), control1: CGPoint(x: 282, y: 105),
-        control2: CGPoint(x: 275, y: 89))
-      flag.closeSubpath()
-      c.fill(flag, with: .color(Color(0xEC402B)))
-      land(207, 256, 198, 211, 0x2C7646)
-      land(222, 237, 260, 217, 0x125E42)
-    }.accessibilityHidden(true)
-  }
-}
 struct Round: View {
   let courses = try! JSONDecoder().decode(
     [Course].self,
     from: Data(contentsOf: Bundle.main.url(forResource: "Atlanta", withExtension: "json")!))
   @StateObject var gps = GPS()
-  @State var selected = 0
-  @State var index = 0
+  @AppStorage("courseIndex") var selected = 0
+  @AppStorage("holeIndex") var index = 0
+  @State var bag = false
+  @State var card = false
   @State var live = false
   @AppStorage("meters") var meters = false
   var hole: Hole { courses[selected].holes[index] }
@@ -235,7 +139,7 @@ struct Round: View {
     return VStack(spacing: 0) {
       Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(muted)
       Text(value).font(
-        .system(size: large ? 88 : 35, weight: large ? .bold : .medium, design: .rounded)
+        .system(size: large ? 74 : 34, weight: large ? .bold : .medium, design: .rounded)
       ).monospacedDigit()
         .lineLimit(1).minimumScaleFactor(0.36).foregroundStyle(large ? accent : ink)
     }.frame(maxWidth: .infinity).accessibilityElement(children: .ignore).accessibilityLabel(
@@ -317,25 +221,22 @@ struct Round: View {
   var body: some View {
     GeometryReader { geo in
       let short = geo.size.height < 700
-      let art: CGFloat = max(175, min(geo.size.height * 0.34, 310))
+      let art: CGFloat = max(175, min(geo.size.height * 0.39, 355))
       VStack(spacing: 0) {
         ScrollView {
           VStack(spacing: 0) {
             header.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            Links(dark: dark).frame(height: art).overlay(alignment: .topLeading) {
-              VStack(alignment: .leading, spacing: 0) {
-                Text("Hole \(index+1)").font(
-                  .system(size: short ? 40 : 50, weight: .bold, design: .serif))
-                Text("Par \(hole.par)").font(.headline)
-              }.dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(ink).padding(
-                .leading, 20
-              ).padding(.top, short ? 2 : 10)
-            }
-            VStack(spacing: short ? 12 : 22) {
+            TimelineView(.periodic(from: .now, by: 1)) { time in
+              HoleMap(
+                layout: Layout.all[courses[selected].id]!, hole: hole,
+                fix: live ? (issue(time.date) == nil ? gps.fix : nil) : hole.tee.location,
+                live: live, meters: meters)
+            }.frame(height: art).id(courses[selected].id + String(index))
+            VStack(spacing: short ? 6 : 10) {
               TimelineView(.periodic(from: .now, by: 1)) { t in
                 let message = issue(t.date)
                 let fix = live ? (message == nil ? gps.fix : nil) : hole.tee.location
-                VStack(spacing: short ? 9 : 18) {
+                VStack(spacing: short ? 2 : 4) {
                   if type.isAccessibilitySize {
                     VStack {
                       stat("Center", hole.green, fix, true)
@@ -363,12 +264,28 @@ struct Round: View {
                   mode(false)
                   mode(true)
                 }.padding(5).background(wash, in: RoundedRectangle(cornerRadius: 29))
+              HStack(spacing: 12) {
+                Button {
+                  bag = true
+                } label: {
+                  Label("My bag", systemImage: "figure.golf").frame(
+                    maxWidth: .infinity, minHeight: 46
+                  ).background(wash, in: Capsule())
+                }
+                Button {
+                  card = true
+                } label: {
+                  Label("Scorecard", systemImage: "list.clipboard").frame(
+                    maxWidth: .infinity, minHeight: 46
+                  ).background(wash, in: Capsule())
+                }
+              }.font(.subheadline.bold())
               Link(
                 "© OpenStreetMap contributors · ODbL",
                 destination: URL(string: "https://www.openstreetmap.org/copyright")!
               ).font(.footnote).foregroundStyle(muted).frame(minHeight: 44).padding(
-                .top, short ? -8 : -12)
-            }.padding(.horizontal, 18).padding(.top, short ? 20 : 36).padding(.bottom, 10)
+                .top, -10)
+            }.padding(.horizontal, 18).padding(.top, short ? 4 : 10).padding(.bottom, 10)
           }.frame(maxWidth: 600)
         }.scrollBounceBehavior(.basedOnSize)
         controls.frame(maxWidth: 600)
@@ -376,6 +293,7 @@ struct Round: View {
     }.foregroundStyle(ink).buttonStyle(.plain).background((dark ? dusk : sky).ignoresSafeArea())
       .onChange(
         of: live
-      ) { _, v in gps.toggle(v) }.sheet(isPresented: $picking) { chooser }
+      ) { _, v in gps.toggle(v) }.sheet(isPresented: $picking) { chooser }.sheet(isPresented: $bag)
+    { ClubBag() }.sheet(isPresented: $card) { Scorecard(course: courses[selected], index: $index) }
   }
 }

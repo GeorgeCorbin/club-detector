@@ -7,16 +7,26 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1785F97B9F6B59F0205F3F5A /* Card.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1126871CA99AFA2AD629EB6 /* Card.swift */; };
+		5989E5938FF0D0B1C60270B6 /* Bag.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99640CDB6CFC9A38A2DD3F96 /* Bag.swift */; };
 		59F703BF4F99F40D7545942F /* Atlanta.json in Resources */ = {isa = PBXBuildFile; fileRef = 6A7AE9B4A5E2360FF77C6257 /* Atlanta.json */; };
+		7909A969D8CCED733720CFAF /* Signature.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4E6E73BA2584D6CDD9D52E5 /* Signature.swift */; };
+		A35AA057B43B15F20ADBE2B1 /* Map.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35677C7EEA1E5FE0B62A5CC1 /* Map.swift */; };
+		ADECA85903F4E56B622D018C /* Geometry.json in Resources */ = {isa = PBXBuildFile; fileRef = F2F5EB6F432B0E3DBF2F9A65 /* Geometry.json */; };
 		C74DD835C487F097898787A7 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A7E5502E1FEA6271EC57709D /* Foundation.framework */; };
 		FE96469D52B27A174B1B7C10 /* Yardage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42A8F120FBBDA3673BA92D4F /* Yardage.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		34483675E25FC7C55F6954E7 /* Yardage.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Yardage.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		35677C7EEA1E5FE0B62A5CC1 /* Map.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Map.swift; sourceTree = "<group>"; };
 		42A8F120FBBDA3673BA92D4F /* Yardage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Yardage.swift; sourceTree = "<group>"; };
 		6A7AE9B4A5E2360FF77C6257 /* Atlanta.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Atlanta.json; sourceTree = "<group>"; };
+		99640CDB6CFC9A38A2DD3F96 /* Bag.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Bag.swift; sourceTree = "<group>"; };
+		A1126871CA99AFA2AD629EB6 /* Card.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Card.swift; sourceTree = "<group>"; };
 		A7E5502E1FEA6271EC57709D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		C4E6E73BA2584D6CDD9D52E5 /* Signature.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Signature.swift; sourceTree = "<group>"; };
+		F2F5EB6F432B0E3DBF2F9A65 /* Geometry.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Geometry.json; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -69,6 +79,11 @@
 			children = (
 				42A8F120FBBDA3673BA92D4F /* Yardage.swift */,
 				6A7AE9B4A5E2360FF77C6257 /* Atlanta.json */,
+				35677C7EEA1E5FE0B62A5CC1 /* Map.swift */,
+				99640CDB6CFC9A38A2DD3F96 /* Bag.swift */,
+				A1126871CA99AFA2AD629EB6 /* Card.swift */,
+				F2F5EB6F432B0E3DBF2F9A65 /* Geometry.json */,
+				C4E6E73BA2584D6CDD9D52E5 /* Signature.swift */,
 			);
 			name = iOS;
 			path = iOS;
@@ -129,6 +144,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				59F703BF4F99F40D7545942F /* Atlanta.json in Resources */,
+				ADECA85903F4E56B622D018C /* Geometry.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -140,6 +156,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				FE96469D52B27A174B1B7C10 /* Yardage.swift in Sources */,
+				A35AA057B43B15F20ADBE2B1 /* Map.swift in Sources */,
+				5989E5938FF0D0B1C60270B6 /* Bag.swift in Sources */,
+				1785F97B9F6B59F0205F3F5A /* Card.swift in Sources */,
+				7909A969D8CCED733720CFAF /* Signature.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -156,6 +176,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Calculate distances to the green while Yardage is open. Your location stays on this device.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Listen briefly for a golf tag to set up or identify a club. No recordings are saved.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -293,6 +314,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Calculate distances to the green while Yardage is open. Your location stays on this device.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Listen briefly for a golf tag to set up or identify a club. No recordings are saved.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
