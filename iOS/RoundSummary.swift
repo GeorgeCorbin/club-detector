@@ -1,0 +1,263 @@
+import SwiftUI
+
+struct RoundSummaryView: View {
+  let course: Course
+  let layout: Layout
+  @ObservedObject var store: RoundStore
+  @ObservedObject var monitor: AcousticMonitor
+  let onOpenClubs: () -> Void
+  let onEndRound: () -> Void
+
+  @Environment(\.dismiss) private var dismiss
+  @State private var confirmingEarlyEnd = false
+  @State private var showingDiagnostics = false
+
+  private var scheduledIndices: Range<Int> {
+    store.roundLength.activeIndices(for: course.holes.count)
+  }
+
+  private var summaryStats: (strokes: Int, diff: Int, putts: Int, completed: Int, scheduled: Int) {
+    let scores = store.scores(for: course)
+    var strokes = 0
+    var par = 0
+    var putts = 0
+    var completed = 0
+    for idx in scores.indices where scores[idx].strokes > 0 {
+      strokes += scores[idx].strokes
+      par += course.holes[idx].par
+      putts += scores[idx].putts
+      completed += 1
+    }
+    return (strokes, strokes - par, putts, completed, scheduledIndices.count)
+  }
+
+  private var headlineScoreText: String {
+    let stats = summaryStats
+    guard stats.completed > 0 else { return "—" }
+    let rel = stats.diff == 0 ? "E" : (stats.diff > 0 ? "+\(stats.diff)" : "\(stats.diff)")
+    return "\(stats.strokes) (\(rel))"
+  }
+
+  var body: some View {
+    let stats = summaryStats
+    let clubStats = store.clubDistanceSummaries(for: course)
+
+    VStack(spacing: 0) {
+      HStack(alignment: .firstTextBaseline) {
+        Text("Round summary")
+          .font(Theme.condensedScaled(44, relativeTo: .largeTitle))
+          .foregroundStyle(Theme.ink)
+        Spacer()
+        Button("Close") {
+          dismiss()
+        }
+        .font(Theme.semiBold(17))
+        .foregroundStyle(Theme.ink)
+        .frame(minWidth: 44, minHeight: 44)
+        .buttonStyle(.plain)
+      }
+      .padding(.horizontal, 20)
+      .padding(.top, 14)
+      .padding(.bottom, 8)
+
+      ScrollView {
+        VStack(alignment: .leading, spacing: 20) {
+          // Score headline (76 pt Condensed 700)
+          VStack(alignment: .leading, spacing: 6) {
+            Text(course.name)
+              .font(Theme.semiBold(18))
+              .foregroundStyle(Theme.muted)
+            Text(headlineScoreText)
+              .font(Theme.condensedScaled(76, relativeTo: .largeTitle))
+              .monospacedDigit()
+              .foregroundStyle(Theme.ink)
+              .lineLimit(1)
+              .minimumScaleFactor(0.6)
+            Text(
+              "\(stats.completed) of \(stats.scheduled) holes completed · \(stats.putts) putts"
+            )
+            .font(Theme.regular(16))
+            .foregroundStyle(Theme.muted)
+          }
+
+          Divider().overlay(Theme.line)
+
+          // Logged club distances table (average and longest once >= 2 full-swing shots exist)
+          VStack(alignment: .leading, spacing: 8) {
+            Text("Club distances")
+              .font(Theme.semiBold(18))
+              .foregroundStyle(Theme.ink)
+
+            if clubStats.isEmpty {
+              Text(
+                "Average and longest distances appear once a club has at least two measured full-swing shots."
+              )
+              .font(Theme.regular(15))
+              .foregroundStyle(Theme.muted)
+            } else {
+              HStack {
+                Text("Club")
+                Spacer()
+                Text("Avg").frame(width: 72, alignment: .trailing)
+                Text("Long").frame(width: 72, alignment: .trailing)
+              }
+              .font(Theme.regular(14, relativeTo: .caption))
+              .foregroundStyle(Theme.muted)
+
+              Rectangle().fill(Theme.line).frame(height: 1)
+
+              ForEach(clubStats) { item in
+                HStack {
+                  VStack(alignment: .leading, spacing: 2) {
+                    Text(item.club)
+                      .font(Theme.semiBold(17))
+                      .foregroundStyle(Theme.ink)
+                    Text("\(item.count) shots")
+                      .font(Theme.regular(14, relativeTo: .caption))
+                      .foregroundStyle(Theme.muted)
+                  }
+                  Spacer()
+                  Text(store.formatDistanceWithUnit(item.averageMeters))
+                    .font(Theme.condensedScaled(26, relativeTo: .title3))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 72, alignment: .trailing)
+                  Text(store.formatDistanceWithUnit(item.longestMeters))
+                    .font(Theme.condensedScaled(26, relativeTo: .title3))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.muted)
+                    .frame(width: 72, alignment: .trailing)
+                }
+                .frame(minHeight: 52)
+                Rectangle().fill(Theme.line).frame(height: 1)
+              }
+            }
+          }
+
+          // Settings section
+          VStack(alignment: .leading, spacing: 14) {
+            Text("Settings")
+              .font(Theme.semiBold(18))
+              .foregroundStyle(Theme.ink)
+
+            VStack(alignment: .leading, spacing: 6) {
+              Text("Distance units")
+                .font(Theme.regular(14, relativeTo: .subheadline))
+                .foregroundStyle(Theme.muted)
+              YardageSegmentedControl(
+                label: "Distance units",
+                options: [("Yards", false), ("Metres", true)],
+                selection: $store.meters
+              )
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+              Text("Acoustic listening")
+                .font(Theme.regular(14, relativeTo: .subheadline))
+                .foregroundStyle(Theme.muted)
+              YardageSegmentedControl(
+                label: "Acoustic listening",
+                options: [("Active during round", true), ("Manual only", false)],
+                selection: $store.autoListeningEnabled
+              )
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+              Text("Vibration alerts")
+                .font(Theme.regular(14, relativeTo: .subheadline))
+                .foregroundStyle(Theme.muted)
+              YardageSegmentedControl(
+                label: "Vibration alerts",
+                options: [("On", true), ("Off", false)],
+                selection: $store.vibrationAlerts
+              )
+            }
+
+            Divider().overlay(Theme.line)
+
+            Button {
+              onOpenClubs()
+            } label: {
+              HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                  Text("Clubs and sensors")
+                    .font(Theme.semiBold(17))
+                    .foregroundStyle(Theme.ink)
+                  Text(
+                    store.bag.isEmpty
+                      ? "No sensors registered"
+                      : "\(store.bag.count) \(store.bag.count == 1 ? "sensor" : "sensors") registered"
+                  )
+                  .font(Theme.regular(14, relativeTo: .subheadline))
+                  .foregroundStyle(Theme.muted)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                  .font(.system(size: 14, weight: .semibold))
+                  .foregroundStyle(Theme.muted)
+              }
+              .frame(minHeight: 52)
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("openClubsAndSensorsButton")
+
+            Rectangle().fill(Theme.line).frame(height: 1)
+
+            // Discreet Sensor diagnostics link at bottom
+            Button {
+              showingDiagnostics = true
+            } label: {
+              HStack {
+                Text("Sensor diagnostics")
+                  .font(Theme.regular(15, relativeTo: .subheadline))
+                  .foregroundStyle(Theme.muted)
+                Spacer()
+                Image(systemName: "chevron.right")
+                  .font(.system(size: 13, weight: .semibold))
+                  .foregroundStyle(Theme.muted)
+              }
+              .frame(minHeight: 48)
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("sensorDiagnosticsButton")
+          }
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 20)
+      }
+
+      VStack(spacing: 8) {
+        Divider().overlay(Theme.line)
+        PrimaryButton(title: "End round") {
+          if stats.completed < stats.scheduled {
+            confirmingEarlyEnd = true
+          } else {
+            onEndRound()
+          }
+        }
+        .accessibilityIdentifier("endRoundButton")
+        .padding(.horizontal, 20)
+        .padding(.top, 6)
+        .padding(.bottom, 16)
+      }
+      .background(Theme.paper)
+    }
+    .background(Theme.paper.ignoresSafeArea())
+    .preferredColorScheme(.light)
+    .confirmationDialog(
+      "Holes remain in this round. End round anyway?",
+      isPresented: $confirmingEarlyEnd,
+      titleVisibility: .visible
+    ) {
+      Button("End round", role: .destructive) {
+        onEndRound()
+      }
+      Button("Keep playing", role: .cancel) {}
+    }
+    .sheet(isPresented: $showingDiagnostics) {
+      SensorDiagnosticsView(store: store, monitor: monitor)
+    }
+  }
+}

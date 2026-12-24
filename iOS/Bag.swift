@@ -1,249 +1,786 @@
-import AVFoundation
-import Accelerate
 import SwiftUI
 
-let fft = vDSP_create_fftsetup(10, FFTRadix(kFFTRadix2))!
-let hann = (0..<1024).map { Float(0.5 - 0.5 * cos(Double($0) * 2 * Double.pi / 1024)) }
-func analyze(_ p: UnsafePointer<Float>, _ rate: Double) -> (Int, Int, Int) {
-  var a = Array(repeating: Float(0), count: 1024)
-  var b = a
-  vDSP_vmul(p, 1, hann, 1, &a, 1, 1024)
-  a.withUnsafeMutableBufferPointer { x in
-    b.withUnsafeMutableBufferPointer { y in
-      var z = DSPSplitComplex(realp: x.baseAddress!, imagp: y.baseAddress!)
-      vDSP_fft_zip(fft, &z, 1, 10, FFTDirection(FFT_FORWARD))
-    }
-  }
-  var best: Float = 0
-  var sum: Float = 0
-  var k = 0
-  let lo = Int(ceil(15000 * 1024 / rate))
-  let hi = min(512, Int(23000 * 1024 / rate))
-  for i in lo..<hi {
-    let power = a[i] * a[i] + b[i] * b[i]
-    sum += power
-    if power > best {
-      best = power
-      k = i
-    }
-  }
-  return (
-    Int(Double(k) * rate / 1024), Int(10 * log10(max(1e-16, best / 65536))),
-    Int(10 * log10(max(1, best * Float(hi - lo) / max(sum, 1e-16))))
-  )
-}
-
-final class ScanSession: ObservableObject {
-  @Published var message =
-    "Cover the other tags. Hold one face down for 15 seconds, then start scanning and turn it up in bright light."
-  @Published var listening = false
-  @Published var result: Signature?
-  private var engine: AVAudioEngine?
-  private var token = 0
-  private var audioActive = false
-  func stop() {
-    token += 1
-    if let e = engine {
-      e.stop()
-      e.inputNode.removeTap(onBus: 0)
-    }
-    engine = nil
-    if audioActive {
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-      audioActive = false
-    }
-    listening = false
-  }
-  func start() {
-    stop()
-    result = nil
-    listening = true
-    message = "Allow microphone access, then expose one tag."
-    let id = token
-    AVAudioApplication.requestRecordPermission { [weak self] allowed in
-      DispatchQueue.main.async {
-        guard let self, self.token == id else { return }
-        if !allowed {
-          self.message = "Allow microphone access in Settings to scan."
-          self.stop()
-          return
-        }
-        self.begin(id)
-      }
-    }
-  }
-  private func begin(_ id: Int) {
-    do {
-      let session = AVAudioSession.sharedInstance()
-      try session.setCategory(.record, mode: .measurement)
-      try session.setPreferredSampleRate(48000)
-      try session.setActive(true)
-      audioActive = true
-      if let mic = session.availableInputs?.first(where: { $0.portType == .builtInMic }) {
-        try session.setPreferredInput(mic)
-      }
-      let e = AVAudioEngine()
-      let node = e.inputNode
-      let fmt = node.outputFormat(forBus: 0)
-      guard fmt.channelCount > 0 && fmt.sampleRate == 48000 else {
-        message = "A 48 kHz input is required. Disconnect headphones and retry."
-        stop()
-        return
-      }
-      var carry = [Float]()
-      engine = e
-      node.installTap(onBus: 0, bufferSize: 2048, format: fmt) { [weak self] buffer, _ in
-        guard let ptr = buffer.floatChannelData?[0] else { return }
-        carry.append(contentsOf: UnsafeBufferPointer(start: ptr, count: Int(buffer.frameLength)))
-        var i = 0
-        var peaks = [Peak]()
-        carry.withUnsafeBufferPointer { a in
-          while i + 1024 <= a.count {
-            peaks.append(analyze(a.baseAddress! + i, 48000))
-            i += 96
-          }
-        }
-        carry.removeFirst(i)
-        DispatchQueue.main.async { self?.receive(peaks, id) }
-      }
-      samples = []
-      previous = nil
-      try e.start()
-      message = "Listening for 15 seconds. Hold the lit sensor near the bottom of the phone."
-      DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
-        guard let self, self.token == id else { return }
-        self.message =
-          "No consistent signal. Cover the tag, wait 15 seconds and retry in brighter light."
-        self.stop()
-      }
-    } catch {
-      message = error.localizedDescription
-      stop()
-    }
-  }
-  var samples = [Peak]()
-  var previous: Signature?
-  func receive(_ peaks: [Peak], _ id: Int) {
-    guard id == token else { return }
-    samples += peaks
-    guard samples.count >= 430 else { return }
-    if let match = Signature(Array(samples.prefix(430))) {
-      samples.removeFirst(430)
-      if let previous, match.similarity(previous) >= 0.70 {
-        result = match
-        message = "Two consistent readings captured."
-        stop()
-      } else {
-        previous = match
-        message = "Signal found. Keep holding still…"
-      }
-    } else {
-      samples.removeFirst(min(50, samples.count))
-    }
-  }
-}
 struct ClubBag: View {
-  @StateObject private var scanner = ScanSession()
-  @Environment(\.dismiss) var dismiss
-  @Environment(\.scenePhase) var phase
-  @AppStorage("registeredTags") var store = Data()
-  @State var name = "Driver"
-  @State var identify = false
-  @State var note = ""
-  @State var pendingRemoval: String?
-  let clubs =
-    ["Driver", "3 wood", "5 wood", "7 wood", "2 hybrid", "3 hybrid", "4 hybrid", "5 hybrid"]
-    + (2...9).map { "\($0) iron" } + ["PW", "GW", "SW", "LW", "Putter"]
-  var bag: [String: Signature] {
-    (try? JSONDecoder().decode([String: Signature].self, from: store)) ?? [:]
+  @ObservedObject var store: RoundStore
+  @ObservedObject var monitor: AcousticMonitor
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.scenePhase) private var scenePhase
+
+  @State private var registeringClub: String? = nil
+  @State private var showingRegistrationFlow = false
+  @State private var showingDiagnostics = false
+  @State private var clubPendingRemoval: String? = nil
+
+  private var isTesting: Bool {
+    monitor.mode == .clubTest
   }
-  func save(_ records: [String: Signature]) {
-    store = (try? JSONEncoder().encode(records)) ?? store
-  }
+
   var body: some View {
-    NavigationStack {
-      Form {
-        Section {
-          Picker("Task", selection: $identify) {
-            Text("Set up").tag(false)
-            Text("Identify").tag(true)
-          }.pickerStyle(.segmented)
-          if !identify {
-            Picker("Club", selection: $name) { ForEach(clubs, id: \.self) { Text($0) } }
+    VStack(spacing: 0) {
+      // Header
+      HStack(alignment: .firstTextBaseline) {
+        Text("Clubs and sensors")
+          .font(Theme.condensedScaled(44, relativeTo: .largeTitle))
+          .foregroundStyle(Theme.ink)
+          .lineLimit(1)
+          .minimumScaleFactor(0.75)
+        Spacer()
+        Button("Done") {
+          monitor.stop()
+          dismiss()
+        }
+        .font(Theme.semiBold(17))
+        .foregroundStyle(Theme.ink)
+        .frame(minWidth: 44, minHeight: 44)
+        .buttonStyle(.plain)
+      }
+      .padding(.horizontal, 20)
+      .padding(.top, 14)
+      .padding(.bottom, 10)
+
+      ScrollView {
+        VStack(alignment: .leading, spacing: 16) {
+          if store.bag.isEmpty {
+            Text(
+              "No club sensors registered yet. Every shot can be logged by hand, or you can add a sensor below so heard clubs prompt you during play."
+            )
+            .font(Theme.regular(16))
+            .foregroundStyle(Theme.muted)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.greenTint, in: RoundedRectangle(cornerRadius: 12))
           }
-          Button(
-            scanner.listening ? "Stop listening" : "Scan sensor",
-            systemImage: scanner.listening ? "stop.fill" : "waveform"
-          ) {
-            note = ""
-            if scanner.listening {
-              scanner.stop()
-              scanner.message = "Scan stopped."
-            } else {
-              scanner.start()
+
+          // Live test panel (2 pt dashed green border, radius 12, padding 16; long-press opens Diagnostics)
+          testPanel
+            .onLongPressGesture(minimumDuration: 0.6) {
+              monitor.stop()
+              showingDiagnostics = true
+            }
+
+          // Bag list
+          VStack(alignment: .leading, spacing: 0) {
+            Text("In your bag")
+              .font(Theme.semiBold(18))
+              .foregroundStyle(Theme.ink)
+              .padding(.bottom, 6)
+
+            ForEach(ClubCatalog.all, id: \.self) { club in
+              clubRow(club)
             }
           }
-          Text(scanner.message).font(.subheadline)
-          if let result = scanner.result {
-            if identify {
-              Text(result.identify(bag) ?? "No clear match in this bag").font(.title2.bold())
-            } else if let conflict = bag.first(where: {
-              $0.key != name && result.similarity($0.value) > 0.70
-            }) {
-              Text("Similar to \(conflict.key). Try isolating one sensor.").foregroundStyle(.orange)
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
+      }
+
+      VStack(spacing: 8) {
+        Divider().overlay(Theme.line)
+        PrimaryButton(title: "Add a club sensor") {
+          monitor.stop()
+          registeringClub = nil
+          showingRegistrationFlow = true
+        }
+        .accessibilityIdentifier("addClubSensorButton")
+        .padding(.horizontal, 20)
+        .padding(.top, 6)
+        .padding(.bottom, 16)
+      }
+      .background(Theme.paper)
+    }
+    .background(Theme.paper.ignoresSafeArea())
+    .preferredColorScheme(.light)
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .background && isTesting {
+        monitor.stop()
+      }
+    }
+    .onDisappear {
+      if isTesting {
+        monitor.stop()
+      }
+    }
+    .sheet(isPresented: $showingRegistrationFlow) {
+      RegisterSensorView(
+        initialClub: registeringClub,
+        store: store,
+        monitor: monitor
+      )
+    }
+    .sheet(isPresented: $showingDiagnostics) {
+      SensorDiagnosticsView(store: store, monitor: monitor)
+    }
+    .confirmationDialog(
+      "Remove sensor?",
+      isPresented: Binding(
+        get: { clubPendingRemoval != nil },
+        set: { if !$0 { clubPendingRemoval = nil } }
+      ),
+      titleVisibility: .visible
+    ) {
+      Button("Remove sensor", role: .destructive) {
+        if let club = clubPendingRemoval {
+          store.removeSensor(for: club)
+        }
+        clubPendingRemoval = nil
+      }
+    } message: {
+      if let club = clubPendingRemoval {
+        Text("\(club) will switch back to being logged by hand.")
+      }
+    }
+  }
+
+  private var testPanel: some View {
+    DashedPanel(tint: isTesting ? Theme.greenTint.opacity(0.55) : .clear, border: Theme.green) {
+      VStack(alignment: .leading, spacing: 12) {
+        HStack(spacing: 10) {
+          Text("Test panel")
+            .font(Theme.semiBold(18))
+            .foregroundStyle(Theme.ink)
+          SignalMeter(level: isTesting ? monitor.signalLevel : 0)
+          Spacer()
+          Button(isTesting ? "Stop" : "Test") {
+            if isTesting {
+              monitor.stop()
             } else {
-              Button(bag[name] == nil ? "Save as \(name)" : "Replace \(name) sensor") {
-                var copy = bag
-                copy[name] = result
-                save(copy)
-                scanner.result = nil
-                note = "Saved \(name)."
-                scanner.message = "Cover the next tag before scanning."
+              monitor.lastTestClassification = nil
+              monitor.start(mode: .clubTest, bag: store.bag, location: nil)
+            }
+          }
+          .font(Theme.semiBold(15, relativeTo: .subheadline))
+          .foregroundStyle(isTesting ? Theme.paper : Theme.green)
+          .padding(.horizontal, 14)
+          .frame(minHeight: 44)
+          .background(
+            isTesting ? Theme.green : Theme.greenTint,
+            in: RoundedRectangle(cornerRadius: 10)
+          )
+          .overlay(
+            RoundedRectangle(cornerRadius: 10)
+              .strokeBorder(Theme.green, lineWidth: isTesting ? 0 : 1.5)
+          )
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("toggleTestPanelButton")
+        }
+
+        if let classification = monitor.lastTestClassification {
+          switch classification {
+          case .highConfidence(let club, _):
+            Text(club)
+              .font(Theme.condensedScaled(64, relativeTo: .largeTitle))
+              .foregroundStyle(Theme.ink)
+              .lineLimit(1)
+              .minimumScaleFactor(0.6)
+          case .uncertain(let first, let second):
+            Text("\(first.club) or \(second.club)")
+              .font(Theme.condensedScaled(38, relativeTo: .title))
+              .foregroundStyle(Theme.ink)
+          case .unrecognised:
+            Text("Sensor not recognised")
+              .font(Theme.semiBold(18))
+              .foregroundStyle(Theme.flag)
+          }
+        } else if let note = monitor.statusNote, !note.isEmpty {
+          Text(note)
+            .font(Theme.regular(14, relativeTo: .subheadline))
+            .foregroundStyle(Theme.muted)
+        } else {
+          Text(
+            isTesting
+              ? "Uncover one club sensor near the bottom of your phone and tap the club head."
+              : "Tap Test to check registered sensors before play. No strokes are added."
+          )
+          .font(Theme.regular(14, relativeTo: .subheadline))
+          .foregroundStyle(Theme.muted)
+        }
+      }
+    }
+    .accessibilityIdentifier("clubTestPanel")
+  }
+
+  private func clubRow(_ club: String) -> some View {
+    let hasSensor = store.bag[club] != nil
+    return VStack(spacing: 0) {
+      HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(club)
+            .font(Theme.semiBold(17))
+            .foregroundStyle(Theme.ink)
+          Text(hasSensor ? "Sensor registered" : "Logged by hand")
+            .font(Theme.regular(14, relativeTo: .subheadline))
+            .foregroundStyle(hasSensor ? Theme.green : Theme.muted)
+        }
+        Spacer()
+        if hasSensor {
+          Menu {
+            Button("Re-register sensor") {
+              monitor.stop()
+              registeringClub = club
+              showingRegistrationFlow = true
+            }
+            Button("Remove sensor", role: .destructive) {
+              clubPendingRemoval = club
+            }
+          } label: {
+            HStack(spacing: 5) {
+              Circle()
+                .fill(Theme.green)
+                .frame(width: 8, height: 8)
+              Text("Sensor")
+                .font(Theme.semiBold(14, relativeTo: .subheadline))
+                .foregroundStyle(Theme.green)
+              Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Theme.muted)
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+          }
+        } else {
+          Button("Add sensor") {
+            monitor.stop()
+            registeringClub = club
+            showingRegistrationFlow = true
+          }
+          .font(Theme.semiBold(14, relativeTo: .subheadline))
+          .foregroundStyle(Theme.ink)
+          .padding(.horizontal, 12)
+          .frame(minHeight: 44)
+          .background(
+            RoundedRectangle(cornerRadius: 8)
+              .strokeBorder(Theme.line, lineWidth: 1.5)
+          )
+          .buttonStyle(.plain)
+        }
+      }
+      .padding(.vertical, 8)
+      .frame(minHeight: 54)
+
+      Rectangle()
+        .fill(Theme.line)
+        .frame(height: 1)
+    }
+  }
+}
+
+// MARK: - Screen 6: Register sensor (4-step guided flow)
+
+struct RegisterSensorView: View {
+  enum Step: Equatable {
+    case chooseClub
+    case capture
+    case conflict(existingClub: String)
+    case confirm(Signature)
+  }
+
+  let initialClub: String?
+  @ObservedObject var store: RoundStore
+  @ObservedObject var monitor: AcousticMonitor
+  @Environment(\.dismiss) private var dismiss
+
+  @State private var step: Step = .chooseClub
+  @State private var selectedClub: String = "7 iron"
+  @State private var capturedSamples: [Signature] = []
+  @State private var coolingDown: Bool = false
+  @State private var feedbackCopy: String =
+    "Hold the grip near the bottom of your phone and tap the club head firmly."
+  @State private var verifiedMatch: Bool = false
+
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack {
+        if step != .chooseClub && initialClub == nil {
+          Button("Back") {
+            monitor.stop()
+            capturedSamples = []
+            coolingDown = false
+            verifiedMatch = false
+            step = .chooseClub
+          }
+          .font(Theme.semiBold(16))
+          .foregroundStyle(Theme.ink)
+          .frame(minWidth: 44, minHeight: 44)
+          .buttonStyle(.plain)
+        }
+        Spacer()
+        Button("Cancel") {
+          monitor.stop()
+          dismiss()
+        }
+        .font(Theme.semiBold(16))
+        .foregroundStyle(Theme.muted)
+        .frame(minWidth: 44, minHeight: 44)
+        .buttonStyle(.plain)
+      }
+      .padding(.horizontal, 20)
+      .padding(.top, 10)
+
+      switch step {
+      case .chooseClub:
+        chooseClubContent
+      case .capture:
+        captureContent
+      case .conflict(let existingClub):
+        conflictContent(existingClub: existingClub)
+      case .confirm(let signature):
+        confirmContent(signature: signature)
+      }
+    }
+    .background(Theme.paper.ignoresSafeArea())
+    .preferredColorScheme(.light)
+    .onAppear {
+      if let club = initialClub {
+        selectedClub = club
+        beginCaptureStep()
+      }
+    }
+    .onDisappear {
+      if monitor.mode == .registration {
+        monitor.stop()
+      }
+    }
+  }
+
+  private var chooseClubContent: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Choose club")
+        .font(Theme.condensedScaled(44, relativeTo: .largeTitle))
+        .foregroundStyle(Theme.ink)
+        .padding(.horizontal, 20)
+
+      Text("Pick the club whose sensor you are holding. Keep other clubs covered in the bag.")
+        .font(Theme.regular(16))
+        .foregroundStyle(Theme.muted)
+        .padding(.horizontal, 20)
+
+      ScrollView {
+        VStack(alignment: .leading, spacing: 18) {
+          ForEach(ClubCatalog.groups) { group in
+            VStack(alignment: .leading, spacing: 0) {
+              Text(group.title)
+                .font(Theme.semiBold(18))
+                .foregroundStyle(Theme.ink)
+                .padding(.bottom, 4)
+
+              ForEach(group.clubs, id: \.self) { club in
+                let registered = store.bag[club] != nil
+                Button {
+                  selectedClub = club
+                  beginCaptureStep()
+                } label: {
+                  VStack(spacing: 0) {
+                    HStack {
+                      Text(club)
+                        .font(Theme.semiBold(17))
+                        .foregroundStyle(Theme.ink)
+                      Spacer()
+                      Text(registered ? "Replace sensor" : "Unregistered")
+                        .font(Theme.regular(14, relativeTo: .subheadline))
+                        .foregroundStyle(registered ? Theme.green : Theme.muted)
+                      Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.muted)
+                    }
+                    .frame(minHeight: 52)
+                    .contentShape(Rectangle())
+
+                    Rectangle().fill(Theme.line).frame(height: 1)
+                  }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("register.\(club)")
               }
             }
           }
-          if !note.isEmpty { Text(note) }
         }
-        Section("Saved on this iPhone") {
-          if bag.isEmpty { Text("No sensors saved yet").foregroundStyle(.secondary) }
-          ForEach(clubs.filter { bag[$0] != nil }, id: \.self) { club in
-            HStack {
-              Text(club)
-              Spacer()
-              Button("Remove", role: .destructive) { pendingRemoval = club }
-            }
-          }
-        }
-        Section {
-          Text(
-            "Acoustic scan • No Bluetooth pairing or audio recordings. Test each club in Identify before play. Scans do not add strokes."
-          ).font(.footnote)
-        }
-      }.navigationTitle("My bag").toolbar { Button("Done") { dismiss() } }
-        .confirmationDialog(
-          "Remove sensor?",
-          isPresented: Binding(
-            get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } })
-        ) {
-          Button("Remove", role: .destructive) {
-            if let key = pendingRemoval {
-              var copy = bag
-              copy[key] = nil
-              save(copy)
-            }
-          }
-        }
-        .onChange(of: identify) { _, _ in
-          scanner.result = nil
-          note = ""
-        }
-        .onChange(of: phase) { _, v in
-          if v == .background {
-            scanner.stop()
-            scanner.message = "Scan paused. Start again when ready."
-          }
-        }
-        .onDisappear { scanner.stop() }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 24)
+      }
     }
+  }
+
+  private var captureContent: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      Text(selectedClub)
+        .font(Theme.condensedScaled(44, relativeTo: .largeTitle))
+        .foregroundStyle(Theme.ink)
+
+      DashedPanel(tint: Theme.greenTint.opacity(0.55), border: Theme.green) {
+        VStack(spacing: 16) {
+          HStack {
+            Text("Capture 3 taps")
+              .font(Theme.semiBold(18))
+              .foregroundStyle(Theme.ink)
+            Spacer()
+            SignalMeter(level: coolingDown ? 0 : monitor.signalLevel)
+          }
+
+          // 3-dot progress indicator
+          HStack(spacing: 14) {
+            ForEach(0..<3, id: \.self) { dot in
+              Circle()
+                .fill(dot < capturedSamples.count ? Theme.green : Theme.line)
+                .frame(width: 16, height: 16)
+                .overlay(
+                  Circle()
+                    .strokeBorder(Theme.green, lineWidth: dot == capturedSamples.count ? 2 : 0)
+                )
+            }
+          }
+          .padding(.vertical, 6)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel("\(capturedSamples.count) of 3 samples captured")
+
+          Text(coolingDown ? "Wait a moment, then tap again." : feedbackCopy)
+            .font(Theme.regular(16))
+            .foregroundStyle(Theme.ink)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.vertical, 8)
+      }
+
+      if let note = monitor.statusNote, !note.isEmpty {
+        Text(note)
+          .font(Theme.regular(14, relativeTo: .subheadline))
+          .foregroundStyle(Theme.muted)
+      }
+
+      #if targetEnvironment(simulator)
+        if CommandLine.arguments.contains("-enableDemoTap") {
+          SecondaryButton(title: "Simulate sensor tap", disabled: coolingDown) {
+            let seed = abs(selectedClub.hashValue % 17) + 1
+            handleCapturedSignature(
+              Signature.synthetic(seed: seed, rest: 17860 + Double(seed * 3)),
+              bypassCooldownForTest: true
+            )
+          }
+          .accessibilityIdentifier("simulateSensorTapButton")
+        }
+      #endif
+
+      Spacer()
+    }
+    .padding(.horizontal, 20)
+    .padding(.top, 8)
+  }
+
+  private func conflictContent(existingClub: String) -> some View {
+    VStack(alignment: .leading, spacing: 16) {
+      Text(selectedClub)
+        .font(Theme.condensedScaled(44, relativeTo: .largeTitle))
+        .foregroundStyle(Theme.ink)
+
+      DashedPanel(tint: Theme.flagTint, border: Theme.flag) {
+        VStack(alignment: .leading, spacing: 10) {
+          Text("Sensor conflict")
+            .font(Theme.semiBold(18))
+            .foregroundStyle(Theme.flag)
+          Text(
+            "Sounds too similar to your \(existingClub). Try capturing again in a quieter spot with other clubs covered."
+          )
+          .font(Theme.regular(16))
+          .foregroundStyle(Theme.ink)
+        }
+      }
+
+      Spacer()
+
+      PrimaryButton(title: "Try again") {
+        beginCaptureStep()
+      }
+      .padding(.bottom, 20)
+    }
+    .padding(.horizontal, 20)
+    .padding(.top, 8)
+  }
+
+  private func confirmContent(signature: Signature) -> some View {
+    VStack(alignment: .leading, spacing: 16) {
+      Text(selectedClub)
+        .font(Theme.condensedScaled(44, relativeTo: .largeTitle))
+        .foregroundStyle(Theme.ink)
+
+      HStack(spacing: 8) {
+        Image(systemName: "checkmark.circle.fill")
+          .foregroundStyle(Theme.green)
+        Text("Sensor ready")
+          .font(Theme.semiBold(18))
+          .foregroundStyle(Theme.green)
+      }
+
+      DashedPanel(tint: verifiedMatch ? Theme.greenTint : .clear, border: Theme.green) {
+        VStack(alignment: .leading, spacing: 10) {
+          HStack {
+            Text("Live check")
+              .font(Theme.semiBold(18))
+              .foregroundStyle(Theme.ink)
+            Spacer()
+            SignalMeter(level: monitor.signalLevel)
+          }
+          Text(
+            verifiedMatch
+              ? "Recognised as \(selectedClub)."
+              : "Optional: tap the club once more to confirm recognition before saving."
+          )
+          .font(Theme.regular(15))
+          .foregroundStyle(verifiedMatch ? Theme.green : Theme.muted)
+        }
+      }
+
+      Spacer()
+
+      PrimaryButton(title: "Save sensor") {
+        store.registerSensor(signature, for: selectedClub)
+        Haptics.play(.shotSaved)
+        monitor.stop()
+        dismiss()
+      }
+      .accessibilityIdentifier("saveSensorButton")
+      .padding(.bottom, 20)
+    }
+    .padding(.horizontal, 20)
+    .padding(.top, 8)
+  }
+
+  private func beginCaptureStep() {
+    capturedSamples = []
+    coolingDown = false
+    verifiedMatch = false
+    feedbackCopy = "Hold the grip near the bottom of your phone and tap the club head firmly."
+    step = .capture
+    monitor.onSignatureCaptured = { sig in
+      handleCapturedSignature(sig)
+    }
+    monitor.start(mode: .registration, bag: store.bag, location: nil)
+  }
+
+  private func handleCapturedSignature(
+    _ signature: Signature,
+    bypassCooldownForTest: Bool = false
+  ) {
+    if case .confirm(let target) = step {
+      if signature.similarity(target) >= Signature.recognitionFloor {
+        verifiedMatch = true
+        Haptics.play(.sampleAccepted)
+      }
+      return
+    }
+    guard step == .capture, !coolingDown else { return }
+
+    capturedSamples.append(signature)
+    Haptics.play(.sampleAccepted)
+
+    if capturedSamples.count < 3 {
+      guard !bypassCooldownForTest else { return }
+      coolingDown = true
+      Task { @MainActor in
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        coolingDown = false
+      }
+      return
+    }
+
+    switch Signature.evaluateRegistration(
+      samples: capturedSamples,
+      club: selectedClub,
+      existingBag: store.bag
+    ) {
+    case .outlier(let idx):
+      if capturedSamples.indices.contains(idx) {
+        capturedSamples.remove(at: idx)
+      }
+      feedbackCopy = "That tap was noisy — try once more."
+      Haptics.play(.conflictWarning)
+
+    case .conflict(let existingClub, _):
+      monitor.stop()
+      Haptics.play(.conflictWarning)
+      step = .conflict(existingClub: existingClub)
+
+    case .accepted(let consensus):
+      step = .confirm(consensus)
+    }
+  }
+}
+
+// MARK: - Screen 9: Sensor diagnostics (Developer only)
+
+struct SensorDiagnosticsView: View {
+  @ObservedObject var store: RoundStore
+  @ObservedObject var monitor: AcousticMonitor
+  @Environment(\.dismiss) private var dismiss
+
+  private var isMonitoring: Bool {
+    monitor.mode == .diagnostics
+  }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack(alignment: .firstTextBaseline, spacing: 12) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Sensor diagnostics")
+            .font(Theme.condensedScaled(40, relativeTo: .largeTitle))
+            .foregroundStyle(Theme.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+          Text("Developer telemetry · Hidden during play")
+            .font(Theme.regular(14, relativeTo: .subheadline))
+            .foregroundStyle(Theme.muted)
+        }
+        Spacer(minLength: 12)
+        Button("Done") {
+          if isMonitoring { monitor.stop() }
+          dismiss()
+        }
+        .font(Theme.semiBold(17))
+        .foregroundStyle(Theme.ink)
+        .frame(minWidth: 44, minHeight: 44)
+        .buttonStyle(.plain)
+      }
+      .padding(.horizontal, 20)
+      .padding(.top, 14)
+      .padding(.bottom, 10)
+
+      ScrollView {
+        VStack(alignment: .leading, spacing: 18) {
+          DashedPanel(tint: isMonitoring ? Theme.greenTint.opacity(0.5) : .clear, border: Theme.green)
+          {
+            VStack(alignment: .leading, spacing: 12) {
+              HStack {
+                Text("Ultrasonic stream")
+                  .font(Theme.semiBold(18))
+                  .foregroundStyle(Theme.ink)
+                SignalMeter(level: isMonitoring ? monitor.signalLevel : 0)
+                Spacer()
+                Button(isMonitoring ? "Stop" : "Monitor") {
+                  if isMonitoring {
+                    monitor.stop()
+                  } else {
+                    monitor.start(mode: .diagnostics, bag: store.bag, location: nil)
+                  }
+                }
+                .font(Theme.semiBold(15, relativeTo: .subheadline))
+                .foregroundStyle(isMonitoring ? Theme.paper : Theme.ink)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .background(
+                  isMonitoring ? Theme.ink : Theme.paper,
+                  in: RoundedRectangle(cornerRadius: 10)
+                )
+                .overlay(
+                  RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(Theme.ink, lineWidth: isMonitoring ? 0 : 1.5)
+                )
+                .buttonStyle(.plain)
+              }
+
+              HStack(spacing: 16) {
+                telemetryMetric(
+                  label: "Peak frequency",
+                  value: monitor.peakFrequencyHz > 0 ? "\(monitor.peakFrequencyHz) Hz" : "—"
+                )
+                telemetryMetric(
+                  label: "Cycle period",
+                  value: monitor.cyclePeriodMs > 0
+                    ? String(format: "%.1f ms", monitor.cyclePeriodMs) : "—"
+                )
+                telemetryMetric(
+                  label: "Burst window",
+                  value: String(format: "%.1f s", monitor.burstDurationSec)
+                )
+              }
+            }
+          }
+
+          // Top 3 candidate clubs
+          VStack(alignment: .leading, spacing: 0) {
+            Text("Top 3 candidate correlations")
+              .font(Theme.semiBold(18))
+              .foregroundStyle(Theme.ink)
+              .padding(.bottom, 6)
+
+            if monitor.topCandidates.isEmpty {
+              Text(
+                store.bag.isEmpty
+                  ? "Register at least one sensor to view live candidate correlations."
+                  : "No repeating 17–19 kHz frame captured in this session yet."
+              )
+              .font(Theme.regular(15))
+              .foregroundStyle(Theme.muted)
+              .padding(.vertical, 10)
+            } else {
+              ForEach(monitor.topCandidates) { candidate in
+                HStack {
+                  Text(candidate.club)
+                    .font(Theme.semiBold(17))
+                    .foregroundStyle(Theme.ink)
+                  Spacer()
+                  Text(String(format: "%.2f", candidate.score))
+                    .font(Theme.condensedScaled(30, relativeTo: .title2))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.ink)
+                }
+                .frame(minHeight: 52)
+                Rectangle().fill(Theme.line).frame(height: 1)
+              }
+            }
+          }
+
+          // Raw clip logging toggle
+          VStack(alignment: .leading, spacing: 10) {
+            Text("Field capture")
+              .font(Theme.semiBold(18))
+              .foregroundStyle(Theme.ink)
+
+            Toggle(isOn: $monitor.logRawClips) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text("Log raw clip")
+                  .font(Theme.semiBold(17))
+                  .foregroundStyle(Theme.ink)
+                Text(
+                  "Saves timestamped ultrasonic peak traces and GPS coordinates for offline review (\(monitor.savedClipCount) saved)."
+                )
+                .font(Theme.regular(14, relativeTo: .subheadline))
+                .foregroundStyle(Theme.muted)
+              }
+            }
+            .tint(Theme.green)
+
+            if monitor.savedClipCount > 0 {
+              SecondaryButton(title: "Clear saved clips", roleColor: Theme.flag) {
+                monitor.clearSavedClips()
+              }
+            }
+          }
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 24)
+      }
+    }
+    .background(Theme.paper.ignoresSafeArea())
+    .preferredColorScheme(.light)
+    .onAppear {
+      monitor.refreshSavedClipCount()
+    }
+    .onDisappear {
+      if isMonitoring {
+        monitor.stop()
+      }
+    }
+  }
+
+  private func telemetryMetric(label: String, value: String) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(value)
+        .font(Theme.condensedScaled(26, relativeTo: .title3))
+        .monospacedDigit()
+        .foregroundStyle(Theme.ink)
+      Text(label)
+        .font(Theme.regular(13, relativeTo: .caption))
+        .foregroundStyle(Theme.muted)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }

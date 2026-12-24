@@ -1,332 +1,653 @@
+import AVFoundation
 import CoreLocation
 import SwiftUI
+import UIKit
 
-// A decorative landscape, independent of the course geometry.
-private struct Links: View {
-  let dark: Bool
-  var body: some View {
-    Canvas { c, size in
-      c.scaleBy(x: size.width / 400, y: size.height / 250)
-      func oval(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ color: Int) {
-        c.fill(Path(ellipseIn: CGRect(x: x, y: y, width: w, height: h)), with: .color(Color(color)))
-      }
-      func polygon(_ points: [CGPoint], _ color: Int) {
-        var p = Path()
-        p.addLines(points)
-        p.closeSubpath()
-        c.fill(p, with: .color(Color(color)))
-      }
-      func land(_ y: Double, _ a: Double, _ b: Double, _ end: Double, _ color: Int) {
-        var p = Path()
-        p.move(to: CGPoint(x: 0, y: y))
-        p.addCurve(
-          to: CGPoint(x: 400, y: end), control1: CGPoint(x: 155, y: a),
-          control2: CGPoint(x: 280, y: b))
-        p.addLine(to: CGPoint(x: 400, y: 251))
-        p.addLine(to: CGPoint(x: 0, y: 251))
-        p.closeSubpath()
-        c.fill(p, with: .color(Color(color)))
-      }
-      let gradient = Gradient(
-        colors: dark ? [dusk, Color(0x355677), Color(0xBE928D)] : [sky, Color(0xFFF5D5)])
-      c.fill(
-        Path(CGRect(x: 0, y: 0, width: 400, height: 164)),
-        with: .linearGradient(gradient, startPoint: .zero, endPoint: CGPoint(x: 0, y: 155)))
-      oval(247, 42, 62, 62, 0xFFF6CC)
-      for (x, y) in [(172.0, 77.0), (302, 41), (85, 107)] {
-        for (dx, dy, w, h) in [
-          (0.0, 0.0, 85.0, 5.0), (16, -4, 42, 10), (29, -9, 23, 14), (45, -3, 22, 8),
-        ] { oval(x + dx, y + dy, w, h, dark ? 0x70859D : 0xFFFDF2) }
-      }
-      land(138, 104, 155, 87, 0x92BDB2)
-      land(120, 158, 96, 125, 0x689D87)
-      func tree(_ x: Double, _ y: Double, _ h: Double, _ color: Int) {
-        var p = Path()
-        p.addRect(CGRect(x: x - h * 0.018, y: y - h * 0.23, width: h * 0.036, height: h * 0.23))
-        for i in 0..<6 {
-          let z = Double(i)
-          let w = h * (0.068 + z * 0.022)
-          let t = y - h + z * h * 0.11
-          p.move(to: .init(x: x, y: t))
-          p.addLine(to: .init(x: x - w, y: t + h * 0.26))
-          p.addLine(to: .init(x: x + w, y: t + h * 0.26))
-          p.closeSubpath()
-        }
-        c.fill(p, with: .color(Color(color)), style: FillStyle(eoFill: false))
-      }
-      for i in 0...78 {
-        let x = Double(i) * 5.3
-        let y = 146 + 9 * sin(x / 54)
-        let h = 31 + 9 * cos(x / 29) + 6 * sin(x * 2.7)
-        tree(x, y, h, i % 3 == 1 ? 0x397A65 : 0x468774)
-      }
-      land(138, 165, 118, 140, 0x9FBF56)
-      for (x, h) in [
-        (0.0, 73.0), (16, 50), (34, 55), (57, 50), (68, 34), (368, 74), (385, 108), (402, 95),
-        (342, 53), (326, 46),
-      ] {
-        tree(x, 158, h, 0x155744)
-      }
-      land(143, 195, 128, 158, 0x579547)
-      land(170, 142, 195, 149, 0x84B947)
-      oval(28, 167, 85, 15, 0x376F3E)
-      oval(27, 170, 86, 14, 0xFFE8B1)
-      oval(300, 161, 115, 18, 0x326638)
-      oval(298, 164, 120, 17, 0xFFE8B1)
-      land(186, 165, 198, 175, 0x408647)
-      oval(47, 169, 317, 54, 0x73B44A)
-      oval(62, 172, 286, 44, 0xB8D95E)
-      oval(78, 176, 254, 36, 0xA6D35F)
-      polygon(
-        [CGPoint(x: 251, y: 196), CGPoint(x: 316, y: 203), CGPoint(x: 251, y: 193)], 0x73AD4D)
-      oval(244, 192, 14, 4, 0x184735)
-      c.fill(Path(CGRect(x: 249.6, y: 76, width: 2.8, height: 118)), with: .color(pine))
-      for y in [108, 137, 166] {
-        c.fill(Path(CGRect(x: 249.6, y: Double(y), width: 2.8, height: 14)), with: .color(.white))
-      }
-      var flag = Path()
-      flag.move(to: CGPoint(x: 251, y: 76))
-      flag.addCurve(
-        to: CGPoint(x: 306, y: 88), control1: CGPoint(x: 273, y: 65),
-        control2: CGPoint(x: 281, y: 91))
-      flag.addCurve(
-        to: CGPoint(x: 251, y: 105), control1: CGPoint(x: 282, y: 105),
-        control2: CGPoint(x: 275, y: 89))
-      flag.closeSubpath()
-      c.fill(flag, with: .color(Color(0xEC402B)))
-      land(207, 256, 198, 211, 0x2C7646)
-      land(222, 237, 260, 217, 0x125E42)
-    }.accessibilityHidden(true)
-  }
-}
-private func key(_ s: String) -> String {
+private func searchKey(_ s: String) -> String {
   s.folding(
-    options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: .current
+    options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive],
+    locale: .current
   ).filter { $0.isLetter || $0.isNumber }
 }
-struct Entry: Identifiable {
-  let id: String, name: String, lat: Double, lon: Double, holes: Int, start: Int, bytes: Int,
-    search: String
+
+struct Entry: Identifiable, Equatable {
+  let id: String
+  let name: String
+  let lat: Double
+  let lon: Double
+  let holes: Int
+  let start: Int
+  let bytes: Int
+  let search: String
   let local: Course?
+
   var detailed: Bool { local != nil }
+  var coordinateLocation: CLLocation { CLLocation(latitude: lat, longitude: lon) }
+
+  static func == (lhs: Entry, rhs: Entry) -> Bool {
+    lhs.id == rhs.id
+  }
+
   func read() -> Course? {
     if let local { return local }
-    guard bytes > 0, let url = Bundle.main.url(forResource: "Courses", withExtension: "pack"),
-      let f = try? FileHandle(forReadingFrom: url)
+    guard bytes > 0,
+      let url = Bundle.main.url(forResource: "Courses", withExtension: "pack"),
+      let handle = try? FileHandle(forReadingFrom: url)
     else { return nil }
-    defer { try? f.close() }
+    defer { try? handle.close() }
     do {
-      try f.seek(toOffset: UInt64(start))
-      let data = try f.read(upToCount: bytes) ?? Data()
-      let c = try JSONDecoder().decode(Course.self, from: data)
-      return c.holes.count == holes && c.id == id ? c : nil
-    } catch { return nil }
+      try handle.seek(toOffset: UInt64(start))
+      let data = try handle.read(upToCount: bytes) ?? Data()
+      let course = try JSONDecoder().decode(Course.self, from: data)
+      return course.holes.count == holes && course.id == id ? course : nil
+    } catch {
+      return nil
+    }
   }
+
   static func directory() -> [Entry] {
     guard let url = Bundle.main.url(forResource: "Courses", withExtension: "tsv"),
       let text = try? String(contentsOf: url, encoding: .utf8)
     else { return [] }
     return text.split(separator: "\n").compactMap { line -> Entry? in
-      let a = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-      guard a.count >= 7, let lat = Double(a[2]), let lon = Double(a[3]), let n = Int(a[4]),
-        let start = Int(a[5]), let bytes = Int(a[6])
+      let cols = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+      guard cols.count >= 7,
+        let lat = Double(cols[2]),
+        let lon = Double(cols[3]),
+        let holeCount = Int(cols[4]),
+        let start = Int(cols[5]),
+        let bytes = Int(cols[6])
       else { return nil }
       let atlanta = (33.5...34.2).contains(lat) && (-84.8 ... -84.0).contains(lon)
       return Entry(
-        id: a[0], name: a[1], lat: lat, lon: lon, holes: n, start: start, bytes: bytes,
-        search: key(a[1] + " " + a.dropFirst(7).joined(separator: " "))
-          + (atlanta ? "atlanta" : ""), local: nil)
+        id: cols[0],
+        name: cols[1],
+        lat: lat,
+        lon: lon,
+        holes: holeCount,
+        start: start,
+        bytes: bytes,
+        search: searchKey(cols[1] + " " + cols.dropFirst(7).joined(separator: " "))
+          + (atlanta ? "atlanta" : ""),
+        local: nil
+      )
     }.sorted { ($0.holes == 0 ? 1 : 0, $0.name) < ($1.holes == 0 ? 1 : 0, $1.name) }
   }
 }
+
 struct Home: View {
   static let featured: [Entry] = {
-    let a = try! JSONDecoder().decode(
+    let courses = try! JSONDecoder().decode(
       [Course].self,
-      from: Data(contentsOf: Bundle.main.url(forResource: "Atlanta", withExtension: "json")!))
-    return a.map { c in
+      from: Data(contentsOf: Bundle.main.url(forResource: "Atlanta", withExtension: "json")!)
+    )
+    return courses.map { course in
       Entry(
-        id: c.id, name: c.name, lat: c.holes[0].tee.lat, lon: c.holes[0].tee.lon, holes: 18,
-        start: 0, bytes: 0, search: key(c.name + " Golf Course Atlanta"), local: c)
+        id: course.id,
+        name: course.name,
+        lat: course.holes[0].tee.lat,
+        lon: course.holes[0].tee.lon,
+        holes: course.holes.count,
+        start: 0,
+        bytes: 0,
+        search: searchKey(course.name + " Golf Course Atlanta"),
+        local: course
+      )
     }
   }()
-  @State private var directory = [Entry]()
+
+  @ObservedObject var store: RoundStore
+  @ObservedObject var monitor: AcousticMonitor
+  @StateObject private var gps = GPS()
+
+  @State private var directory: [Entry] = []
   @State private var query = ""
-  @State private var browsing = false
-  @State private var active: Course?
-  @State private var bag = false
-  @State private var problem = false
+  @State private var browsingAll = false
+  @State private var selectedEntry: Entry = Home.featured[0]
+  @State private var selectedCourseCache: Course? = Home.featured[0].local
+  @State private var activeCourse: Course? = nil
+  @State private var showingBag = false
+  @State private var showingProblem = false
   @State private var limit = 35
-  @AppStorage("recentCourse") var recentID = ""
-  @FocusState var focused: Bool
-  @Environment(\.colorScheme) var scheme
-  var dark: Bool { scheme == .dark }
-  var ink: Color { dark ? .white : pine }
-  var paper: Color { dark ? Color(0x092E27) : Color(0xFAFBF6) }
-  var recent: Entry? {
-    recentID.isEmpty ? nil : (Self.featured + directory).first { $0.id == recentID }
-  }
-  var matches: [Entry] {
-    let terms = query.split(whereSeparator: { $0.isWhitespace }).map { key(String($0)) }.filter {
-      !$0.isEmpty
+  @AppStorage("recentCourse") private var recentID = ""
+  @FocusState private var searchFocused: Bool
+
+  private var sortedFeatured: [Entry] {
+    var list = Self.featured
+    if let fix = gps.fix {
+      list.sort {
+        fix.distance(from: $0.coordinateLocation) < fix.distance(from: $1.coordinateLocation)
+      }
     }
+    if let recentIndex = list.firstIndex(where: { $0.id == recentID }), recentIndex > 0 {
+      let item = list.remove(at: recentIndex)
+      list.insert(item, at: 0)
+    }
+    return list
+  }
+
+  private var searchMatches: [Entry] {
+    let terms = query
+      .split(whereSeparator: \.isWhitespace)
+      .map { searchKey(String($0)) }
+      .filter { !$0.isEmpty }
+    let combined = Self.featured + directory.filter { dir in
+      !Self.featured.contains(where: { $0.id == dir.id })
+    }
+    var seenEmptyNames = Set<String>()
     return Array(
-      (Self.featured + directory).lazy.filter { e in terms.allSatisfy { e.search.contains($0) } }
-        .prefix(limit + 1))
-  }
-  func open(_ item: Entry) {
-    guard let c = item.read() else {
-      problem = true
-      return
-    }
-    focused = false
-    recentID = item.id
-    active = c
-  }
-  func row(_ item: Entry) -> some View {
-    let location =
-      (item.search.hasSuffix("atlanta") ? "Atlanta area   ·   " : "")
-      + String(format: "%.3f, %.3f", item.lat, item.lon)
-    return Button {
-      open(item)
-    } label: {
-      HStack(spacing: 14) {
-        Image(systemName: item.detailed ? "map.fill" : item.holes == 0 ? "mappin" : "flag.fill")
-          .font(.headline).frame(width: 44, height: 44).background(ink.opacity(0.08), in: Circle())
-        VStack(alignment: .leading, spacing: 4) {
-          Text(item.name).font(.headline).multilineTextAlignment(.leading)
-          Text(
-            item.detailed
-              ? "Atlanta, GA   ·   18 holes   ·   Hole map"
-              : item.holes == 0
-                ? "Listing only   ·   No hole data" : "\(item.holes) holes   ·   Yardages only"
-          ).font(.subheadline).foregroundStyle(dark ? Color(0xC0D6CA) : Color(0x435F57))
-          if !item.detailed {
-            Text(location).font(.caption.monospacedDigit()).foregroundStyle(
-              dark ? Color(0xC0D6CA) : Color(0x435F57))
+      combined.lazy
+        .filter { entry in
+          guard terms.allSatisfy({ entry.search.contains($0) }) else { return false }
+          if entry.holes == 0 {
+            return seenEmptyNames.insert(entry.name.lowercased()).inserted
           }
+          return true
         }
-        Spacer()
-        if item.holes > 0 { Image(systemName: "chevron.right").font(.subheadline.bold()) }
-      }.padding(.vertical, 13).contentShape(Rectangle())
-    }.accessibilityIdentifier(item.id).disabled(item.holes == 0).buttonStyle(.plain)
+        .prefix(limit + 1)
+    )
   }
+
+  private var locationAuthorized: Bool {
+    [.authorizedWhenInUse, .authorizedAlways].contains(gps.authorizationStatus)
+  }
+
+  private var micAuthorized: Bool {
+    monitor.micPermission == .granted
+  }
+
+  private var teeSummaryText: String {
+    guard let course = selectedCourseCache else {
+      return "\(store.teeSet.rawValue) tees"
+    }
+    let layout = Layout.all[course.id]
+    let total = store.courseTotalMeters(course, layout: layout, tee: store.teeSet)
+    return "\(store.teeSet.rawValue) · \(store.formatDistanceWithUnit(total))"
+  }
+
   var body: some View {
-    if let course = active {
+    if let course = activeCourse {
       Round(
         course: course,
+        store: store,
+        monitor: monitor,
         exit: {
-          active = nil
+          activeCourse = nil
           query = ""
-          browsing = false
+          browsingAll = false
         }
-      ).id(course.id)
+      )
+      .id(course.id)
     } else {
       VStack(spacing: 0) {
-        if !browsing && query.isEmpty {
-          Links(dark: dark).frame(height: 175).overlay(alignment: .topLeading) {
-            Text("Yardage").font(.system(size: 39, weight: .bold, design: .serif)).padding(
-              .horizontal, 20
-            ).padding(.top, 8)
-          }.overlay(alignment: .topTrailing) {
+        VStack(alignment: .leading, spacing: 14) {
+          // Header
+          HStack(alignment: .center) {
+            Text("Start round")
+              .font(Theme.condensedScaled(44, relativeTo: .largeTitle))
+              .foregroundStyle(Theme.ink)
+            Spacer()
             Button {
-              bag = true
+              showingBag = true
             } label: {
-              Label("My bag", systemImage: "figure.golf").font(.subheadline.bold()).padding(
-                .horizontal, 14
-              ).frame(minHeight: 44).background(paper.opacity(0.94), in: Capsule())
-            }.padding(.trailing, 18).padding(.top, 8)
+              HStack(spacing: 6) {
+                Text("Clubs")
+                  .font(Theme.semiBold(15, relativeTo: .subheadline))
+                if !store.bag.isEmpty {
+                  Text("\(store.bag.count)")
+                    .font(Theme.condensed(15))
+                    .foregroundStyle(Theme.paper)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Theme.green, in: Capsule())
+                }
+              }
+              .foregroundStyle(Theme.ink)
+              .padding(.horizontal, 14)
+              .frame(minHeight: 44)
+              .background(
+                RoundedRectangle(cornerRadius: 10)
+                  .strokeBorder(Theme.ink, lineWidth: 2)
+              )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Clubs and sensors")
           }
+
+          // Search bar
+          HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+              .foregroundStyle(Theme.muted)
+            TextField("Search courses", text: $query)
+              .font(Theme.regular(16))
+              .foregroundStyle(Theme.ink)
+              .focused($searchFocused)
+              .autocorrectionDisabled()
+              .submitLabel(.search)
+              .onSubmit { searchFocused = false }
+            if !query.isEmpty {
+              Button {
+                query = ""
+              } label: {
+                Image(systemName: "xmark.circle.fill")
+                  .foregroundStyle(Theme.muted)
+                  .frame(width: 44, height: 44)
+              }
+              .buttonStyle(.plain)
+              .accessibilityLabel("Clear search")
+            }
+          }
+          .padding(.leading, 14)
+          .padding(.trailing, query.isEmpty ? 14 : 4)
+          .frame(minHeight: 48)
+          .background(Theme.paper, in: RoundedRectangle(cornerRadius: 10))
+          .overlay(
+            RoundedRectangle(cornerRadius: 10)
+              .strokeBorder(Theme.line, lineWidth: 1.5)
+          )
         }
-        HStack(spacing: 10) {
-          Image(systemName: "magnifyingglass")
-          TextField("Search courses by name", text: $query).focused($focused)
-            .autocorrectionDisabled().submitLabel(.search).onSubmit { focused = false }
-          if !query.isEmpty {
-            Button {
-              query = ""
-            } label: {
-              Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
-            }.accessibilityLabel("Clear search")
-          }
-        }.padding(.leading, 16).frame(minHeight: 52).background(
-          ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 16)
-        ).padding(.horizontal, 18).padding(.vertical, 14)
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+
         ScrollView {
-          LazyVStack(alignment: .leading, spacing: 0) {
-            if query.isEmpty && !browsing {
-              if let recent {
+          VStack(alignment: .leading, spacing: 18) {
+            // Course list
+            VStack(alignment: .leading, spacing: 0) {
+              HStack {
+                Text(
+                  !query.isEmpty
+                    ? "Search results"
+                    : (browsingAll ? "All courses" : "Recent & nearby")
+                )
+                .font(Theme.semiBold(18))
+                .foregroundStyle(Theme.ink)
+                Spacer()
+                if browsingAll || !query.isEmpty {
+                  Button("Featured") {
+                    searchFocused = false
+                    query = ""
+                    browsingAll = false
+                  }
+                  .font(Theme.semiBold(15, relativeTo: .subheadline))
+                  .foregroundStyle(Theme.green)
+                  .frame(minHeight: 44)
+                  .buttonStyle(.plain)
+                }
+              }
+              .padding(.bottom, 6)
+
+              if !query.isEmpty || browsingAll {
+                let results = searchMatches
+                if directory.isEmpty && results.isEmpty {
+                  ProgressView("Loading offline courses…")
+                    .font(Theme.regular(14))
+                    .padding(.vertical, 16)
+                } else if results.isEmpty {
+                  Text("No matching courses found.")
+                    .font(Theme.regular(16))
+                    .foregroundStyle(Theme.muted)
+                    .padding(.vertical, 16)
+                } else {
+                  ForEach(results.prefix(limit)) { entry in
+                    courseRow(entry)
+                  }
+                  if results.count > limit {
+                    Button("Show more courses") {
+                      limit += 35
+                    }
+                    .font(Theme.semiBold(16))
+                    .foregroundStyle(Theme.ink)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .buttonStyle(.plain)
+                  }
+                }
+              } else {
+                if let recentID = nonFeaturedRecentEntry {
+                  courseRow(recentID)
+                }
+                ForEach(sortedFeatured) { entry in
+                  courseRow(entry)
+                }
                 Button {
-                  open(recent)
+                  browsingAll = true
                 } label: {
                   HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                      Text(
-                        "Resume • Hole \(UserDefaults.standard.integer(forKey:"last."+recent.id)+(recent.name.hasSuffix("· IN") ? 10:1))"
-                      ).font(.subheadline)
-                      Text(recent.name).font(.headline).multilineTextAlignment(.leading)
-                    }
+                    Text("Browse all offline courses")
+                      .font(Theme.semiBold(16))
                     Spacer()
-                    Image(systemName: "arrow.right.circle.fill").font(.title)
+                    Image(systemName: "chevron.right")
+                      .font(.system(size: 13, weight: .semibold))
                   }
-                  .padding(18).background(ink, in: RoundedRectangle(cornerRadius: 18))
-                  .foregroundStyle(paper)
-                }.padding(.bottom, 18)
-              }
-              Text("Atlanta courses").font(.title2.bold())
-              ForEach(Self.featured) { item in
-                row(item)
-                Divider()
-              }
-              Button {
-                browsing = true
-              } label: {
-                Label("Browse all courses", systemImage: "globe.americas").font(.headline).frame(
-                  maxWidth: .infinity, minHeight: 52)
-              }.padding(.top, 8)
-            } else {
-              HStack {
-                Text(query.isEmpty ? "All courses" : "Search results").font(.headline)
-                Spacer()
-                Button("Done") {
-                  focused = false
-                  query = ""
-                  browsing = false
-                }.frame(minHeight: 44)
-              }
-              let results = matches
-              if directory.isEmpty {
-                ProgressView("Opening offline directory…")
-              } else if results.isEmpty {
-                ContentUnavailableView.search(text: query)
-              }
-              ForEach(results.prefix(limit)) { item in
-                row(item)
-                Divider()
-              }
-              if results.count > limit {
-                Button("Show more") { limit += 35 }.frame(maxWidth: .infinity, minHeight: 52)
+                  .foregroundStyle(Theme.muted)
+                  .frame(minHeight: 48)
+                }
+                .buttonStyle(.plain)
               }
             }
+
+            // Setup strip: Tees & Round length
+            VStack(alignment: .leading, spacing: 10) {
+              HStack {
+                Text("Round setup")
+                  .font(Theme.semiBold(18))
+                  .foregroundStyle(Theme.ink)
+                Spacer()
+                Menu {
+                  ForEach(TeeSet.allCases, id: \.self) { tee in
+                    Button {
+                      store.teeSet = tee
+                    } label: {
+                      HStack {
+                        Text(tee.rawValue)
+                        if store.teeSet == tee {
+                          Image(systemName: "checkmark")
+                        }
+                      }
+                    }
+                  }
+                } label: {
+                  HStack(spacing: 6) {
+                    Text(teeSummaryText)
+                      .font(Theme.semiBold(15, relativeTo: .subheadline))
+                      .foregroundStyle(Theme.ink)
+                    Image(systemName: "chevron.up.chevron.down")
+                      .font(.system(size: 12, weight: .semibold))
+                      .foregroundStyle(Theme.muted)
+                  }
+                  .padding(.horizontal, 12)
+                  .frame(minHeight: 44)
+                  .background(
+                    RoundedRectangle(cornerRadius: 10)
+                      .strokeBorder(Theme.line, lineWidth: 1.5)
+                  )
+                }
+                .accessibilityLabel("Tee set, \(teeSummaryText)")
+              }
+
+              YardageSegmentedControl(
+                label: "Round length",
+                options: RoundLength.allCases.map { ($0.rawValue, $0) },
+                selection: $store.roundLength
+              )
+            }
+
+            // Readiness check
+            readinessSection
+
             Link(
-              "© OpenStreetMap contributors · ODbL",
+              "Course data © OpenStreetMap contributors · ODbL",
               destination: URL(string: "https://www.openstreetmap.org/copyright")!
-            ).font(.footnote).frame(maxWidth: .infinity, minHeight: 48)
-          }.padding(.horizontal, 20)
-        }.scrollDismissesKeyboard(.interactively)
-      }.foregroundStyle(ink).tint(ink).background(paper, ignoresSafeAreaEdges: .bottom).background(
-        (dark ? dusk : sky).ignoresSafeArea(edges: .top)
-      )
-      .onChange(of: focused) { _, f in if f { browsing = true } }.onChange(of: query) { _, _ in
+            )
+            .font(Theme.regular(14, relativeTo: .footnote))
+            .foregroundStyle(Theme.muted)
+            .frame(minHeight: 44)
+          }
+          .padding(.horizontal, 20)
+          .padding(.bottom, 16)
+        }
+        .scrollDismissesKeyboard(.interactively)
+
+        // Sticky bottom Start round primary button
+        VStack(spacing: 8) {
+          Divider().overlay(Theme.line)
+          PrimaryButton(
+            title: "Start round",
+            disabled: selectedCourseCache == nil
+          ) {
+            startSelectedCourse()
+          }
+          .accessibilityIdentifier("startRoundButton")
+          .padding(.horizontal, 20)
+          .padding(.top, 6)
+          .padding(.bottom, 14)
+        }
+        .background(Theme.paper)
+      }
+      .background(Theme.paper.ignoresSafeArea())
+      .preferredColorScheme(.light)
+      .onAppear {
+        monitor.refreshPermission()
+        gps.refreshAuthorization()
+        if locationAuthorized {
+          gps.toggle(true)
+        }
+        restoreInitialSelection()
+      }
+      .onChange(of: query) { _, _ in
         limit = 35
       }
       .task {
         if directory.isEmpty {
           directory = await Task.detached(priority: .userInitiated) { Entry.directory() }.value
+          restoreInitialSelection()
         }
       }
-      .alert("Course data unavailable", isPresented: $problem) { Button("OK", role: .cancel) {} }
-      .sheet(isPresented: $bag) { ClubBag() }
+      .alert("Course data unavailable", isPresented: $showingProblem) {
+        Button("OK", role: .cancel) {}
+      }
+      .sheet(isPresented: $showingBag) {
+        ClubBag(store: store, monitor: monitor)
+      }
+    }
+  }
+
+  private var nonFeaturedRecentEntry: Entry? {
+    guard !recentID.isEmpty,
+      !Self.featured.contains(where: { $0.id == recentID })
+    else { return nil }
+    return directory.first { $0.id == recentID }
+  }
+
+  private func restoreInitialSelection() {
+    guard !recentID.isEmpty else { return }
+    if let match = (Self.featured + directory).first(where: { $0.id == recentID }),
+      let loaded = match.read()
+    {
+      selectedEntry = match
+      selectedCourseCache = loaded
+    }
+  }
+
+  private func selectOrOpen(_ entry: Entry) {
+    guard let loaded = entry.read() else {
+      showingProblem = true
+      return
+    }
+    searchFocused = false
+    if selectedEntry.id == entry.id && (!query.isEmpty || browsingAll) {
+      selectedCourseCache = loaded
+      startSelectedCourse()
+      return
+    }
+    selectedEntry = entry
+    selectedCourseCache = loaded
+  }
+
+  private func startSelectedCourse() {
+    guard let course = selectedCourseCache ?? selectedEntry.read() else {
+      showingProblem = true
+      return
+    }
+    gps.toggle(false)
+    recentID = course.id
+    store.loadCourseStateIfNeeded(course)
+    let startIdx = store.roundLength.startingIndex(for: course.holes.count)
+    UserDefaults.standard.set(startIdx, forKey: "last." + course.id)
+    activeCourse = course
+  }
+
+  private func courseRow(_ entry: Entry) -> some View {
+    let isSelected = selectedEntry.id == entry.id
+    let courseObj = entry.local ?? (isSelected ? selectedCourseCache : nil)
+    let parTotal = courseObj?.holes.reduce(0) { $0 + $1.par }
+    let distString: String? = gps.fix.map { fix in
+      let miles = fix.distance(from: entry.coordinateLocation) / 1609.344
+      return miles < 100 ? String(format: "%.1f mi", miles) : nil
+    } ?? nil
+
+    var detailParts: [String] = []
+    if let distString { detailParts.append(distString) }
+    if entry.detailed {
+      detailParts.append("\(store.teeSet.rawValue) tees")
+      if let parTotal { detailParts.append("Par \(parTotal)") }
+    } else if entry.holes == 0 {
+      detailParts.append("No hole coordinates")
+    } else {
+      detailParts.append("\(entry.holes) holes")
+      detailParts.append("Green yardages")
+    }
+
+    return Button {
+      selectOrOpen(entry)
+    } label: {
+      VStack(spacing: 0) {
+        HStack(spacing: 12) {
+          VStack(alignment: .leading, spacing: 3) {
+            Text(entry.name)
+              .font(Theme.semiBold(17))
+              .foregroundStyle(entry.holes == 0 ? Theme.muted : Theme.ink)
+              .multilineTextAlignment(.leading)
+            Text(detailParts.joined(separator: " · "))
+              .font(Theme.regular(14, relativeTo: .subheadline))
+              .foregroundStyle(Theme.muted)
+              .lineLimit(1)
+          }
+          Spacer()
+          if let parTotal {
+            Text("Par \(parTotal)")
+              .font(Theme.condensedScaled(26, relativeTo: .title3))
+              .foregroundStyle(Theme.ink)
+          } else if entry.holes > 0 {
+            Text("\(entry.holes)H")
+              .font(Theme.condensedScaled(26, relativeTo: .title3))
+              .foregroundStyle(Theme.muted)
+          }
+          Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundStyle(isSelected ? Theme.green : Theme.line)
+            .accessibilityHidden(true)
+        }
+        .padding(.vertical, 12)
+        .frame(minHeight: 54)
+        .contentShape(Rectangle())
+
+        Rectangle()
+          .fill(Theme.line)
+          .frame(height: 1)
+      }
+    }
+    .buttonStyle(.plain)
+    .disabled(entry.holes == 0)
+    .accessibilityIdentifier(entry.id)
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
+  }
+
+  @ViewBuilder
+  private var readinessSection: some View {
+    if locationAuthorized && micAuthorized {
+      HStack(spacing: 8) {
+        Circle()
+          .fill(Theme.green)
+          .frame(width: 8, height: 8)
+        Text("Location and microphone ready")
+          .font(Theme.regular(14, relativeTo: .subheadline))
+          .foregroundStyle(Theme.muted)
+      }
+      .frame(minHeight: 32)
+    } else {
+      VStack(alignment: .leading, spacing: 0) {
+        Text("Readiness")
+          .font(Theme.semiBold(18))
+          .foregroundStyle(Theme.ink)
+          .padding(.bottom, 6)
+
+        readinessRow(
+          title: "Location",
+          detail: locationAuthorized
+            ? "Ready for green distances"
+            : (gps.denied ? "Off in Settings · Uses tee yardages" : "For live green distances"),
+          ready: locationAuthorized,
+          actionTitle: locationAuthorized ? nil : (gps.denied ? "Settings" : "Allow")
+        ) {
+          if gps.denied {
+            openAppSettings()
+          } else {
+            gps.requestPermission()
+          }
+        }
+
+        Rectangle().fill(Theme.line).frame(height: 1)
+
+        readinessRow(
+          title: "Microphone",
+          detail: micAuthorized
+            ? "Ready for club sensors"
+            : (monitor.micPermission == .denied
+              ? "Sensors off · Mark shot still works"
+              : "Optional · Recognises club sensors"),
+          ready: micAuthorized,
+          actionTitle: micAuthorized
+            ? nil
+            : (monitor.micPermission == .denied ? "Settings" : "Allow")
+        ) {
+          if monitor.micPermission == .denied {
+            openAppSettings()
+          } else {
+            monitor.requestMicrophonePermission()
+          }
+        }
+
+        Rectangle().fill(Theme.line).frame(height: 1)
+      }
+    }
+  }
+
+  private func readinessRow(
+    title: String,
+    detail: String,
+    ready: Bool,
+    actionTitle: String?,
+    action: @escaping () -> Void
+  ) -> some View {
+    HStack(spacing: 12) {
+      Circle()
+        .fill(ready ? Theme.green : Theme.line)
+        .frame(width: 8, height: 8)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title)
+          .font(Theme.semiBold(17))
+          .foregroundStyle(Theme.ink)
+        Text(detail)
+          .font(Theme.regular(14, relativeTo: .subheadline))
+          .foregroundStyle(Theme.muted)
+      }
+      Spacer()
+      if let actionTitle {
+        Button(actionTitle, action: action)
+          .font(Theme.semiBold(15, relativeTo: .subheadline))
+          .foregroundStyle(Theme.ink)
+          .padding(.horizontal, 14)
+          .frame(minHeight: 44)
+          .background(
+            RoundedRectangle(cornerRadius: 8)
+              .strokeBorder(Theme.ink, lineWidth: 1.5)
+          )
+          .buttonStyle(.plain)
+          .accessibilityLabel("\(actionTitle) \(title.lowercased())")
+      } else {
+        Text("Ready")
+          .font(Theme.semiBold(14, relativeTo: .subheadline))
+          .foregroundStyle(Theme.green)
+      }
+    }
+    .padding(.vertical, 8)
+    .frame(minHeight: 52)
+  }
+
+  private func openAppSettings() {
+    if let url = URL(string: UIApplication.openSettingsURLString) {
+      UIApplication.shared.open(url)
     }
   }
 }
