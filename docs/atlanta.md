@@ -1,12 +1,20 @@
-# Atlanta on iPhone
+# Yardage on iPhone
 
-Open Yardage.xcodeproj in Xcode. Choose Yardage and an iPhone simulator, then press Run. The app targets iOS 17 or later. Tee preview requires no permissions. Tap the course name to change courses, the grid button to jump to any hole, or the unit menu to switch between yards and meters. Next hole advances one hole. On hole 18 it changes to First hole. The overhead view shows mapped terrain. The red flag represents green center, not the daily cup.
+Open Yardage.xcodeproj in Xcode. Choose Yardage and an iPhone simulator, then press Run. The app targets iOS 17 or later. Tee preview requires no permissions. Tap the course name to change courses, the grid button to jump to any hole, or the unit menu to switch between yards and meters. Next hole advances one hole. On the final hole it changes to First hole. The red flag starts at the green center or approximate endpoint. Set a pin in the expanded map if you know its location.
 
 The largest number is the distance to the center. The flanking numbers are distances to the front and back. With accessibility text sizes the readings stack vertically and the bottom controls stay within reach. The app follows the system appearance. To inspect the grid directly in Simulator, add the launch argument `-showHolePicker`.
 
 For a private device build, add an Apple Account in Xcode Settings, connect and trust the unlocked iPhone, select the Yardage target under Signing & Capabilities and choose your Personal Team with automatic signing. Choose the phone as the run destination. Follow pairing prompts and enable [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device/) when prompted. Restart and confirm on the device, then Run. No App Store submission is needed. [Free personal provisioning](https://developer.apple.com/help/account/basics/about-your-developer-account/) lasts seven days. Rebuild from Xcode before a round if needed. Keep signing settings local.
 
 Select Live GPS on the course and allow precise location while using the app. Location is processed locally. The screen hides readings when the fix is over 15 seconds old, has uncertainty above 25 m, or is farther than 2.5 km from the green. Select the hole manually. A mapped tee may differ from your tee markers. Fixed targets do not account for today's cup, slope or a dogleg. Use My bag to learn and identify tags on each phone.
+
+## Search and coverage
+
+Search by name, including partial words, without a network connection. Clear the query or tap Done to leave search. Listings without a playable layout are disabled. Coordinates help distinguish repeated names. The Atlanta area keyword is a bounding-box approximation. Directory coverage varies by region.
+
+Courses.tsv and Courses.pack are generated together by running `python3 tools/catalog.py` after `make data`. They come from the same pinned OpenStreetMap extract and carry the same ODbL attribution as Atlanta.json. The pack stores one JSON object per playable layout, indexed by byte offset. The directory contains 21,344 underlying listings including the three featured courses. Of those, 7,956 have enough data for 9,060 selectable layouts including separate nines. Nine-hole groups must be numbered 1–9 or 10–18. Only ordered sets of 18 are merged. These checks cannot verify actual playability, tee choices or present course condition.
+
+The three Atlanta maps below include hazard geometry. Elsewhere a yardage diagram plots the tee and green, with a direct line rather than a fairway route. Missing green edges display dashes. Approximate means the available endpoint may not represent green center. Confirm data on the course.
 
 ## Data and checks
 
@@ -22,8 +30,8 @@ All hole numbers and pars matched Yard Buddy. Maximum absolute differences in ro
 
 ## First round
 
-- Downloading maps during play is unnecessary. Pick a course, select the hole, switch to Live GPS, and confirm the blue position dot and accuracy. Tee preview is a fixed reference. The saved hole and course persist, while live location starts off each launch.
-- Tap a landing spot for the distance to it and the remaining straight line to green center. Tap the readout to clear. Expand to zoom, drag, fit the hole or center on a valid fix. Pale sand indicates bunkers, blue indicates water or streams and the dashed line is the mapped hole route. No satellite imagery, legal penalty boundaries or guarantee of complete hazards. Some paths start at a different tee than the preview.
+- Downloading maps during play is unnecessary. Pick a course, select the hole, switch to Live GPS, and confirm the blue position dot and accuracy. Tee preview is a fixed reference. Home offers Resume for the last course. Live location starts off each launch.
+- Tap or drag with one finger to measure the first leg in yellow and the second leg in white. When GPS is invalid the measurement starts at the tee and says so. Clear with the × beside the distances. Expand to pan with two fingers or pinch to zoom. Choose Set pin, move the flag to the cup and select Done. This pin applies to the current hole view only. The three standard distance readings always refer to the green. Pale sand indicates bunkers, blue indicates water or streams and the dashed line is the mapped hole route. No satellite imagery, legal penalty boundaries or guarantee of complete hazards. Some paths start at a different tee than the preview.
 - **Scorecard** stores one editable round per course on this phone. Set to par or enter strokes including penalties with + and −. Tap another row to change the hole, then scroll back to the editor. Clear only when ready for a new round. There is no archive or phone-to-phone sync.
 - **My bag** uses the microphone for up to 15 seconds. Keep other tags covered. Cover the selected tag face down for 15 seconds, choose a club, start the scan and expose it to bright light close to the bottom microphone. Hold still for two matching windows, save and check with Identify. The phone stores a derived pattern per club, no audio. The 48 kHz, 2 ms stride recognizer is experimental. A scan does not imply a strike or change the score.
 - Next field checks include both phone microphones, ambient noise, comparing green distances with course markers, testing in airplane mode and battery use. Future work includes shot marking and editing, per-round history, optional transfer of club mappings, impact discrimination and background operation.

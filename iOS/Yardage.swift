@@ -7,7 +7,8 @@ struct Point: Decodable {
 }
 struct Hole: Decodable {
   let number, par: Int
-  let front, green, back, tee: Point
+  let front, back: Point?
+  let green, tee: Point
 }
 struct Course: Decodable {
   let name, id: String
@@ -49,7 +50,7 @@ final class GPS: NSObject, ObservableObject, CLLocationManagerDelegate {
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) { fix = nil }
 }
 @main struct YardageApp: App {
-  var body: some Scene { WindowGroup { Round() } }
+  var body: some Scene { WindowGroup { Home() } }
 }
 extension Color {
   init(_ rgb: Int) {
@@ -58,22 +59,27 @@ extension Color {
       blue: Double(rgb & 255) / 255)
   }
 }
-private let pine = Color(0x083D34)
-private let sky = Color(0xD6ECF5)
-private let dusk = Color(0x142F46)
+let pine = Color(0x083D34)
+let sky = Color(0xD6ECF5)
+let dusk = Color(0x142F46)
 
 struct Round: View {
-  let courses = try! JSONDecoder().decode(
-    [Course].self,
-    from: Data(contentsOf: Bundle.main.url(forResource: "Atlanta", withExtension: "json")!))
+  let course: Course
+  let exit: () -> Void
+  @AppStorage var index: Int
   @StateObject var gps = GPS()
-  @AppStorage("courseIndex") var selected = 0
-  @AppStorage("holeIndex") var index = 0
+  init(course: Course, exit: @escaping () -> Void) {
+    self.course = course
+    self.exit = exit
+    let key = "last." + course.id
+    _index = AppStorage(wrappedValue: 0, key)
+  }
+  var layout: Layout { Layout.all[course.id] ?? Layout(lines: [:], layers: []) }
   @State var bag = false
   @State var card = false
   @State var live = false
   @AppStorage("meters") var meters = false
-  var hole: Hole { courses[selected].holes[index] }
+  var hole: Hole { course.holes[index] }
   var unit: String { meters ? "m" : "yd" }
   func length(_ m: Double) -> String { String(Int((m / (meters ? 1 : 0.9144)).rounded())) }
   func issue(_ now: Date) -> String? {
@@ -104,17 +110,16 @@ struct Round: View {
   var wash: Color { dark ? Color(0x1D463D) : Color(0xE7EEE6) }
   var header: some View {
     HStack {
-      Menu {
-        Picker("Course", selection: $selected) {
-          ForEach(courses.indices, id: \.self) { i in Text(courses[i].name).tag(i) }
-        }
+      Button {
+        gps.toggle(false)
+        exit()
       } label: {
-        HStack(spacing: 7) {
-          Text(courses[selected].name).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-          Image(systemName: "chevron.down").font(.caption.bold())
+        HStack {
+          Image(systemName: "chevron.left")
+          Text(course.name).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(minHeight: 48).contentShape(Rectangle())
-      }.onChange(of: selected) { _, _ in index = 0 }.accessibilityHint("Change course")
+      }.accessibilityHint("Back to course search")
       Spacer()
       Menu {
         Picker("Distance unit", selection: $meters) {
@@ -134,8 +139,8 @@ struct Round: View {
     }.padding(.horizontal, 20).padding(.vertical, 4).foregroundStyle(ink).tint(ink).background(
       dark ? dusk : sky)
   }
-  func stat(_ title: String, _ p: Point, _ fix: CLLocation?, _ large: Bool = false) -> some View {
-    let value = fix.map { length($0.distance(from: p.location)) } ?? "—"
+  func stat(_ title: String, _ p: Point?, _ fix: CLLocation?, _ large: Bool = false) -> some View {
+    let value = p.flatMap { point in fix.map { length($0.distance(from: point.location)) } } ?? "—"
     return VStack(spacing: 0) {
       Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(muted)
       Text(value).font(
@@ -143,7 +148,7 @@ struct Round: View {
       ).monospacedDigit()
         .lineLimit(1).minimumScaleFactor(0.36).foregroundStyle(large ? accent : ink)
     }.frame(maxWidth: .infinity).accessibilityElement(children: .ignore).accessibilityLabel(
-      "\(title), " + (fix == nil ? "unavailable" : "\(value) \(meters ? "meters":"yards")"))
+      "\(title), " + (value == "—" ? "unavailable" : "\(value) \(meters ? "meters":"yards")"))
   }
   func mode(_ isLive: Bool) -> some View {
     Button {
@@ -176,12 +181,14 @@ struct Round: View {
           wash, in: Circle())
       }.accessibilityLabel("Choose hole")
       Button {
-        if index == 17 { index = 0 } else { index += 1 }
+        if index == course.holes.count - 1 { index = 0 } else { index += 1 }
       } label: {
         HStack {
-          Text(index == 17 ? "First hole" : "Next hole").lineLimit(1).minimumScaleFactor(0.5)
-          Image(systemName: index == 17 ? "arrow.uturn.left" : "arrow.right").accessibilityHidden(
-            true)
+          Text(index == course.holes.count - 1 ? "First hole" : "Next hole").lineLimit(1)
+            .minimumScaleFactor(0.5)
+          Image(systemName: index == course.holes.count - 1 ? "arrow.uturn.left" : "arrow.right")
+            .accessibilityHidden(
+              true)
         }.frame(maxWidth: .infinity, minHeight: 56).foregroundStyle(paper).background(
           accent, in: Capsule())
       }
@@ -197,8 +204,8 @@ struct Round: View {
           columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 116 : 86), spacing: 12)],
           spacing: 12
         ) {
-          ForEach(courses[selected].holes.indices, id: \.self) { i in
-            let h = courses[selected].holes[i]
+          ForEach(course.holes.indices, id: \.self) { i in
+            let h = course.holes[i]
             Button {
               index = i
               picking = false
@@ -228,10 +235,10 @@ struct Round: View {
             header.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             TimelineView(.periodic(from: .now, by: 1)) { time in
               HoleMap(
-                layout: Layout.all[courses[selected].id]!, hole: hole,
+                layout: layout, hole: hole,
                 fix: live ? (issue(time.date) == nil ? gps.fix : nil) : hole.tee.location,
                 live: live, meters: meters)
-            }.frame(height: art).id(courses[selected].id + String(index))
+            }.frame(height: art).id(course.id + String(index))
             VStack(spacing: short ? 6 : 10) {
               TimelineView(.periodic(from: .now, by: 1)) { t in
                 let message = issue(t.date)
@@ -239,14 +246,14 @@ struct Round: View {
                 VStack(spacing: short ? 2 : 4) {
                   if type.isAccessibilitySize {
                     VStack {
-                      stat("Center", hole.green, fix, true)
+                      stat(hole.front == nil ? "Approx." : "Center", hole.green, fix, true)
                       stat("Front", hole.front, fix)
                       stat("Back", hole.back, fix)
                     }
                   } else {
                     HStack(alignment: .center, spacing: 14) {
                       stat("Front", hole.front, fix)
-                      stat("Center", hole.green, fix, true).frame(
+                      stat(hole.front == nil ? "Approx." : "Center", hole.green, fix, true).frame(
                         width: min(200, geo.size.width * 0.42))
                       stat("Back", hole.back, fix)
                     }
@@ -294,6 +301,6 @@ struct Round: View {
       .onChange(
         of: live
       ) { _, v in gps.toggle(v) }.sheet(isPresented: $picking) { chooser }.sheet(isPresented: $bag)
-    { ClubBag() }.sheet(isPresented: $card) { Scorecard(course: courses[selected], index: $index) }
+    { ClubBag() }.sheet(isPresented: $card) { Scorecard(course: course, index: $index) }
   }
 }

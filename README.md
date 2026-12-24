@@ -1,8 +1,10 @@
 # Club Detector
 
-Private golf tracking prototype. The Mac app recognizes two calibrated acoustic tags. A separate decoder studies tag transmissions, and an offline course tool estimates distances from supplied coordinates. The [iPhone yardage app](docs/atlanta.md) includes 54 offline Atlanta hole maps, tap-to-measure distances, foreground GPS, a manual scorecard and on-demand acoustic club registration. Automatic scoring is planned.
+Private golf tracking prototype. The Mac app recognizes two calibrated acoustic tags. A separate decoder studies tag transmissions, and an offline course tool estimates distances from supplied coordinates. The [iPhone yardage app](docs/atlanta.md) includes offline course search, 54 detailed Atlanta hole maps, two-leg drag measurements, foreground GPS, a manual scorecard and on-demand acoustic club registration. Automatic scoring is planned.
 
 **[Development checklist](ROADMAP.md)** · **[Coverage and yardage design](docs/course-data.md)**
+
+[Arccos and 18Birdies feature inventory](docs/recording-backlog.md)
 
 ## Run the Mac detector
 

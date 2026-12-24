@@ -8,24 +8,44 @@
 
 /* Begin PBXBuildFile section */
 		1785F97B9F6B59F0205F3F5A /* Card.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1126871CA99AFA2AD629EB6 /* Card.swift */; };
+		179243A7DFFABE8F0D6A0061 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A7E5502E1FEA6271EC57709D /* Foundation.framework */; };
+		2A6C47A71CEFE55BBA339813 /* Courses.tsv in Resources */ = {isa = PBXBuildFile; fileRef = 554DCF46E1AD9456F738A159 /* Courses.tsv */; };
 		5989E5938FF0D0B1C60270B6 /* Bag.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99640CDB6CFC9A38A2DD3F96 /* Bag.swift */; };
 		59F703BF4F99F40D7545942F /* Atlanta.json in Resources */ = {isa = PBXBuildFile; fileRef = 6A7AE9B4A5E2360FF77C6257 /* Atlanta.json */; };
 		7909A969D8CCED733720CFAF /* Signature.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4E6E73BA2584D6CDD9D52E5 /* Signature.swift */; };
+		889A04398D8C1ECB00BA8FFB /* Courses.pack in Resources */ = {isa = PBXBuildFile; fileRef = 4571DEA0BF79AE5427BDB7D4 /* Courses.pack */; };
+		929E2140B571B3E224A37550 /* Home.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3F961BCE2FFC074BB8A91A /* Home.swift */; };
 		A35AA057B43B15F20ADBE2B1 /* Map.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35677C7EEA1E5FE0B62A5CC1 /* Map.swift */; };
 		ADECA85903F4E56B622D018C /* Geometry.json in Resources */ = {isa = PBXBuildFile; fileRef = F2F5EB6F432B0E3DBF2F9A65 /* Geometry.json */; };
 		C74DD835C487F097898787A7 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A7E5502E1FEA6271EC57709D /* Foundation.framework */; };
+		E95F6D91B6FC7FFE8BA44629 /* YardageUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AF75846FE9EEEE51FAA5683 /* YardageUI.swift */; };
 		FE96469D52B27A174B1B7C10 /* Yardage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42A8F120FBBDA3673BA92D4F /* Yardage.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		531838FD1B5B58A73F88F702 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 8C1F73D06D2141501BF62F55 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 33437C893F03919ED74793D3;
+			remoteInfo = Yardage;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		1AF75846FE9EEEE51FAA5683 /* YardageUI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = YardageUI.swift; path = Tests/YardageUI.swift; sourceTree = "<group>"; };
 		34483675E25FC7C55F6954E7 /* Yardage.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Yardage.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		35677C7EEA1E5FE0B62A5CC1 /* Map.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Map.swift; sourceTree = "<group>"; };
 		42A8F120FBBDA3673BA92D4F /* Yardage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Yardage.swift; sourceTree = "<group>"; };
+		4571DEA0BF79AE5427BDB7D4 /* Courses.pack */ = {isa = PBXFileReference; includeInIndex = 1; path = Courses.pack; sourceTree = "<group>"; };
+		554DCF46E1AD9456F738A159 /* Courses.tsv */ = {isa = PBXFileReference; includeInIndex = 1; path = Courses.tsv; sourceTree = "<group>"; };
 		6A7AE9B4A5E2360FF77C6257 /* Atlanta.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Atlanta.json; sourceTree = "<group>"; };
+		980CDF9021F830C8F7386C7A /* YardageUI.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = YardageUI.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		99640CDB6CFC9A38A2DD3F96 /* Bag.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Bag.swift; sourceTree = "<group>"; };
 		A1126871CA99AFA2AD629EB6 /* Card.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Card.swift; sourceTree = "<group>"; };
 		A7E5502E1FEA6271EC57709D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		C4E6E73BA2584D6CDD9D52E5 /* Signature.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Signature.swift; sourceTree = "<group>"; };
+		CF3F961BCE2FFC074BB8A91A /* Home.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Home.swift; sourceTree = "<group>"; };
 		F2F5EB6F432B0E3DBF2F9A65 /* Geometry.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Geometry.json; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -35,6 +55,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				C74DD835C487F097898787A7 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7AF26748903E3C62FE65FA67 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				179243A7DFFABE8F0D6A0061 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -55,6 +83,7 @@
 				BA43A892E9892B253326D98F /* Products */,
 				9E4E9569D709B3B4E4B2220B /* Frameworks */,
 				E3531C51ACBC6E1D6B040895 /* iOS */,
+				1AF75846FE9EEEE51FAA5683 /* YardageUI.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -70,6 +99,7 @@
 			isa = PBXGroup;
 			children = (
 				34483675E25FC7C55F6954E7 /* Yardage.app */,
+				980CDF9021F830C8F7386C7A /* YardageUI.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -84,6 +114,9 @@
 				A1126871CA99AFA2AD629EB6 /* Card.swift */,
 				F2F5EB6F432B0E3DBF2F9A65 /* Geometry.json */,
 				C4E6E73BA2584D6CDD9D52E5 /* Signature.swift */,
+				CF3F961BCE2FFC074BB8A91A /* Home.swift */,
+				554DCF46E1AD9456F738A159 /* Courses.tsv */,
+				4571DEA0BF79AE5427BDB7D4 /* Courses.pack */,
 			);
 			name = iOS;
 			path = iOS;
@@ -108,6 +141,24 @@
 			productName = Yardage;
 			productReference = 34483675E25FC7C55F6954E7 /* Yardage.app */;
 			productType = "com.apple.product-type.application";
+		};
+		F20C1A57686E2FD03DDCE1DA /* YardageUI */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2034B0163EACFC36F969FF74 /* Build configuration list for PBXNativeTarget "YardageUI" */;
+			buildPhases = (
+				8F2A10B96CFFB9077598C4A7 /* Sources */,
+				7AF26748903E3C62FE65FA67 /* Frameworks */,
+				E12AAB6A5E83EAB2A20892F0 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0939797180F51B5300E51E7B /* PBXTargetDependency */,
+			);
+			name = YardageUI;
+			productName = YardageUI;
+			productReference = 980CDF9021F830C8F7386C7A /* YardageUI.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
 
@@ -134,6 +185,7 @@
 			projectRoot = "";
 			targets = (
 				33437C893F03919ED74793D3 /* Yardage */,
+				F20C1A57686E2FD03DDCE1DA /* YardageUI */,
 			);
 		};
 /* End PBXProject section */
@@ -145,6 +197,15 @@
 			files = (
 				59F703BF4F99F40D7545942F /* Atlanta.json in Resources */,
 				ADECA85903F4E56B622D018C /* Geometry.json in Resources */,
+				2A6C47A71CEFE55BBA339813 /* Courses.tsv in Resources */,
+				889A04398D8C1ECB00BA8FFB /* Courses.pack in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E12AAB6A5E83EAB2A20892F0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -160,12 +221,59 @@
 				5989E5938FF0D0B1C60270B6 /* Bag.swift in Sources */,
 				1785F97B9F6B59F0205F3F5A /* Card.swift in Sources */,
 				7909A969D8CCED733720CFAF /* Signature.swift in Sources */,
+				929E2140B571B3E224A37550 /* Home.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8F2A10B96CFFB9077598C4A7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E95F6D91B6FC7FFE8BA44629 /* YardageUI.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		0939797180F51B5300E51E7B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = Yardage;
+			target = 33437C893F03919ED74793D3 /* Yardage */;
+			targetProxy = 531838FD1B5B58A73F88F702 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		458598A4AEE369DA23D49B02 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.georgecorbin.clubdetector.tests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Yardage;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		5AC38930C583E6AD41C2F807 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.georgecorbin.clubdetector.tests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Yardage;
+			};
+			name = Debug;
+		};
 		8031EFC81E142630F7A1845A /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -331,6 +439,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		2034B0163EACFC36F969FF74 /* Build configuration list for PBXNativeTarget "YardageUI" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				458598A4AEE369DA23D49B02 /* Release */,
+				5AC38930C583E6AD41C2F807 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		C3C3A48FC3BADDBC8E9DD15F /* Build configuration list for PBXNativeTarget "Yardage" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

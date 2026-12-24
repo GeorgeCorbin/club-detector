@@ -12,7 +12,8 @@ struct Scorecard: View {
     _saved = AppStorage(wrappedValue: Data(), "scores." + course.id)
   }
   var scores: [Int] {
-    (try? JSONDecoder().decode([Int].self, from: saved)) ?? Array(repeating: 0, count: 18)
+    (try? JSONDecoder().decode([Int].self, from: saved))
+      ?? Array(repeating: 0, count: course.holes.count)
   }
   func set(_ i: Int, _ n: Int) {
     var s = scores
@@ -27,8 +28,10 @@ struct Scorecard: View {
     NavigationStack {
       VStack(alignment: .leading) {
         Text(course.name).font(.headline)
-        Text("\(total) strokes   •   \(diff>0 ? "+":"")\(diff) to par   •   \(played.count)/18")
-          .font(.subheadline)
+        Text(
+          "\(total) strokes   •   \(diff>0 ? "+":"")\(diff) to par   •   \(played.count)/\(s.count)"
+        )
+        .font(.subheadline)
       }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
       List {
         let h = course.holes[index]
@@ -56,7 +59,7 @@ struct Scorecard: View {
               index = i
             } label: {
               HStack {
-                Text("Hole \(i+1)")
+                Text("Hole \(course.holes[i].number)")
                 Spacer()
                 Text("Par \(course.holes[i].par)").foregroundStyle(.secondary)
                 Text(s[i] == 0 ? "—" : String(s[i])).bold().frame(width: 46)
