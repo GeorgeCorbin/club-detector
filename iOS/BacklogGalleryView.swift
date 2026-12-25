@@ -22,7 +22,7 @@ struct BacklogComponentGalleryView: View {
             Text("Backlog UI")
               .font(Theme.condensedScaled(44, relativeTo: .largeTitle))
               .foregroundStyle(Theme.ink)
-            Text("Interactive components for Roadmap & feature inventory work")
+            Text("Preview only · Sample data · Changes are temporary")
               .font(Theme.regular(14, relativeTo: .subheadline))
               .foregroundStyle(Theme.muted)
           }
@@ -148,8 +148,7 @@ struct BacklogComponentGalleryView: View {
 }
 
 struct EighteenBirdiesTransferSheet: View {
-  let course: Course
-  @ObservedObject var store: RoundStore
+  let round: SavedRound
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
@@ -178,15 +177,12 @@ struct EighteenBirdiesTransferSheet: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
           EighteenBirdiesTransferCard(
-            courseName: course.name,
-            teeSet: store.teeSet,
-            roundLength: store.roundLength,
-            pars: course.holes.map(\.par),
-            scores: store.scores(for: course)
-          )
+            courseName: round.courseName, teeSet: round.teeSet,
+            roundLength: round.roundLength, pars: round.pars, scores: round.scores,
+            numbers: round.holeNumbers, date: round.startedAt)
 
           Text(
-            "Handicap posting stays separate. Unplayed holes export as — rather than zero so partial 9-hole and 18-hole rounds never corrupt scoring averages."
+            "Enter the scores in 18Birdies manually. A dash means no score was entered. Sharing does not post a handicap."
           )
           .font(Theme.regular(14, relativeTo: .caption))
           .foregroundStyle(Theme.muted)

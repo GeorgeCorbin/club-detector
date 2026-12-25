@@ -12,6 +12,7 @@ struct RoundSummaryView: View {
   let onEndRound: () -> Void
 
   @Environment(\.dismiss) private var dismiss
+  @State private var reviewing = false
   @State private var confirmingEarlyEnd = false
   @State private var editing: ClubPickerSheet.Purpose?
   @State private var showingDiagnostics = false
@@ -96,6 +97,20 @@ struct RoundSummaryView: View {
                 isOn: Binding(
                   get: { !current.excluded }, set: { store.setExcluded(!$0, roundID: current.id) })
               ).tint(Theme.green)
+              Toggle(
+                "Picked up on Hole \(hole.number)",
+                isOn: Binding(
+                  get: { current.pickups?[hole.number] != nil },
+                  set: { store.setPickup($0, hole: hole.number) })
+              ).tint(Theme.green)
+              if current.pickups?[hole.number] != nil {
+                Text("No score is assigned automatically. Confirm any manual score on the card.")
+                  .font(Theme.regular(14))
+              }
+              if !current.checks.isEmpty {
+                Button("Review scorecard · \(current.checks.count) holes") { reviewing = true }
+                  .frame(minHeight: 44).accessibilityIdentifier("reviewChecks")
+              }
               if let last = current.shots(on: hole.number).last, last.location != nil {
                 let fix = ShotFix(gps.fix, at: Date(), near: hole.green.location)
                 Button(
@@ -194,7 +209,10 @@ struct RoundSummaryView: View {
                       "Hole \(shot.holeNumber) · \(shot.club) · "
                         + shot.timestamp.formatted(date: .abbreviated, time: .standard))
                     Text(
-                      (shot.evidence?.rawValue ?? "Manual") + " · "
+                      (shot.ballStatus?.rawValue
+                        ?? (shot.afterDrop == true
+                          ? "After drop" : shot.evidence?.rawValue ?? "Manual"))
+                        + " · "
                         + (shot.accuracy.map { "GPS ±\(Int($0.rounded())) m" } ?? "No GPS")
                     )
                     .font(Theme.regular(14)).foregroundStyle(Theme.muted)
@@ -279,10 +297,10 @@ struct RoundSummaryView: View {
             } label: {
               HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                  Text("Send to 18Birdies & export")
+                  Text("18Birdies scorecard")
                     .font(Theme.semiBold(17))
                     .foregroundStyle(Theme.ink)
-                  Text("Preview Front/Back 9 gross grid, copy companion strip, or share")
+                  Text("Copy or share scores for manual entry")
                     .font(Theme.regular(14, relativeTo: .subheadline))
                     .foregroundStyle(Theme.muted)
                 }
@@ -352,7 +370,9 @@ struct RoundSummaryView: View {
         HStack(spacing: 12) {
           SecondaryButton(title: "Save & exit") { onPause() }.accessibilityIdentifier("pauseRound")
           PrimaryButton(title: "End round", disabled: !store.pendingShots.isEmpty) {
-            if stats.completed < stats.scheduled {
+            if let current = store.activeRound, current.hasContent && !current.checks.isEmpty {
+              reviewing = true
+            } else if stats.completed < stats.scheduled {
               confirmingEarlyEnd = true
             } else {
               onEndRound()
@@ -385,10 +405,98 @@ struct RoundSummaryView: View {
       SensorDiagnosticsView(store: store, monitor: monitor)
     }
     .sheet(isPresented: $showing18Birdies) {
-      EighteenBirdiesTransferSheet(course: course, store: store)
+      if let current = store.activeRound { EighteenBirdiesTransferSheet(round: current) }
+    }
+    .sheet(isPresented: $reviewing) {
+      ScoreReviewSheet(course: course, store: store) {
+        reviewing = false
+        onEndRound()
+      }
     }
     .sheet(isPresented: $showingBacklogGallery) {
       BacklogComponentGalleryView()
     }
+  }
+}
+
+private struct ScoreReviewSheet: View {
+  let course: Course
+  @ObservedObject var store: RoundStore
+  let finish: () -> Void
+  @Environment(\.dismiss) var dismiss
+  @State private var confirm = false
+  private func scoreText(_ s: HoleScore) -> String {
+    "\(s.strokes) \(s.strokes == 1 ? "stroke" : "strokes") · \(s.putts) \(s.putts == 1 ? "putt" : "putts")"
+  }
+  @State private var editor: Int?
+  var body: some View {
+    NavigationStack {
+      if let r = store.activeRound {
+        GamePage {
+          Text(
+            "Your card sets the score. Check logged strokes and putts, or keep the card as entered. Blank holes stay unscored."
+          ).foregroundStyle(Theme.muted)
+          if let error = store.storageError { Text(error).foregroundStyle(Theme.flag) }
+          ForEach(r.unresolved) { s in
+            BacklogSurfaceCard(
+              title: "Hole \(s.holeNumber) · \(s.club)",
+              subtitle: "Provisional ball. Enter any penalties separately."
+            ) {
+              HStack {
+                Button("Count shot") { store.resolve(s.id, used: true) }
+                Spacer()
+                Button("Abandon ball") { store.resolve(s.id, used: false) }
+              }.frame(minHeight: 44)
+            }
+          }
+          ForEach(r.checks) { check in
+            let i = check.id
+            let score = r.scores[i]
+            let hole = r.holeNumbers[i]
+            BacklogSurfaceCard(title: "Hole \(hole) · Par \(r.pars[i])", subtitle: check.reason) {
+              if score.strokes > 0 { GameLine("Card", scoreText(score)) }
+              if let log = check.tracked {
+                GameLine("Logged", scoreText(log))
+              }
+              HStack {
+                Button("Edit score") { editor = i }.accessibilityIdentifier("reviewScore.\(hole)")
+                Spacer()
+                if let log = check.tracked, r.pickups?[hole] == nil, r.canFinish {
+                  Button("Use logged") {
+                    store.setScore(
+                      for: course, holeIndex: i, strokes: log.strokes, putts: log.putts)
+                  }.accessibilityIdentifier("acceptLog.\(hole)")
+                }
+              }.frame(minHeight: 44)
+            }
+          }
+          if r.checks.isEmpty { Text("All scheduled holes reviewed.") }
+        }.navigationTitle("Check scorecard").navigationBarTitleDisplayMode(.inline)
+          .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Back") { dismiss() } } }
+          .safeAreaInset(edge: .bottom) {
+            VStack {
+              if !r.canFinish {
+                Text("Resolve pending shots and provisionals first.").foregroundStyle(Theme.flag)
+              }
+              PrimaryButton(title: "Finish with this card", disabled: !r.canFinish) {
+                confirm = true
+              }
+              .accessibilityIdentifier("finishReviewed")
+            }.padding().background(Theme.paper)
+          }
+          .confirmationDialog(
+            "Save \(r.playedCount) scored holes and \(r.strokes) strokes? Unscored holes stay blank.",
+            isPresented: $confirm, titleVisibility: .visible
+          ) {
+            Button("Finish round") { if store.activeRound?.canFinish == true { finish() } }
+          }
+          .sheet(isPresented: Binding(get: { editor != nil }, set: { if !$0 { editor = nil } })) {
+            if let i = editor {
+              HoleScoreEditorSheet(
+                course: course, holeIndex: i, isCurrentHole: true, store: store, onJumpToHole: {})
+            }
+          }
+      }
+    }.tint(Theme.green)
   }
 }

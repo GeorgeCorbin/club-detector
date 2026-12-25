@@ -166,6 +166,9 @@ import Foundation
     precondition(Miss(start: pin, target: pin, end: pin) == nil)
     precondition(Miss(start: [0.001, 0], target: pin, end: nil) == nil)
     precondition(PersonalBaseline.fitted([(1, 2), (2, 3)]).isEmpty)
+    let identical = 121.5354330705829
+    let repeated = PersonalBaseline.fitted(Array(repeating: (identical, 3.0), count: 15))
+    precondition(repeated.first?.distance == identical)
     let pooled = PersonalBaseline.fitted(
       [(1, 4), (1, 4), (2, 2), (2, 2), (2, 2), (3, 5), (3, 5)], minCount: 2)
     precondition(pooled.count == 2 && pooled[0].count == 5)
@@ -179,6 +182,21 @@ import Foundation
     let baseline = PersonalBaseline(rounds: [
       round("a", 1, training), round("b", 2, training, excluded: true),
     ])
+    let held = hole(1, [shot(1, .short, -7, penalties: 7, start: [15 * latitude, 0])])
+    let all = [
+      round("prior", 1, training), round("skip", 2, [held], excluded: true),
+      round("same-day", 86401, [held]), round("last", 86501, [held]),
+    ]
+    let validation = ModelCheck(rounds: all, holdout: 1)!
+    precondition(validation.testCount == 2 && validation.trainingCount == 1)
+    precondition(validation.overall.predicted == 2 && validation.trainSamples["rough"] == 24)
+    close(validation.overall.mae, 5)
+    close(validation.overall.bias, -5)
+    precondition(ModelCheck(rounds: Array(all.suffix(2)), holdout: 1) == nil)
+    let walk = ModelCheck.walkForward(
+      all, before: Date(timeIntervalSince1970: 2 * 86400), minimum: 1)
+    precondition(walk.rounds == 2 && walk.days == 1)
+    close(walk.error.mae, 5)
     precondition(baseline.curves["rough"]?.first?.count == 12)
     close(baseline.expected(lie: "rough", yards: 15), 3)
     close(baseline.gain(from: ("rough", 15), to: nil, penalties: 1), 1)
@@ -216,6 +234,31 @@ import Foundation
       for (a, b) in zip(curve, curve.dropFirst()) {
         precondition(a.distance < b.distance && a.strokes <= b.strokes)
       }
+    }
+    if let check = ModelCheck(rounds: history.rounds) {
+      precondition(
+        check.trainingCount + check.testCount == history.rounds.filter { !$0.excluded }.count)
+      precondition(
+        check.overall.predicted <= check.overall.total && check.overall.total <= check.testShots)
+      print(
+        "Held out", check.testCount, "trained", check.trainingCount, "test shots", check.testShots,
+        check.firstTest, check.lastTest)
+      print("lie / predicted / supported input / MAE / RMSE / bias / lie MAE / band MAE")
+      for (label, e) in [("all", check.overall)]
+        + check.lies.sorted(by: { $0.key < $1.key }).map({ ($0.key, $0.value) })
+      {
+        print(
+          label, e.predicted, e.total,
+          [e.mae, e.rmse, e.bias, e.byLie, e.byBand].map { String(format: "%.4f", $0 ?? -1) })
+      }
+      let walk = ModelCheck.walkForward(history.rounds, before: check.firstTest)
+      let e = walk.error
+      print(
+        "Earlier walk-forward", walk.rounds, walk.days, walk.improved, e.predicted, e.total,
+        [e.mae, e.rmse, e.bias, e.byLie, e.byBand].map { String(format: "%.4f", $0 ?? -1) })
+      print(
+        "Better than bands", check.roundsBetter, check.roundsCompared, "matched SG",
+        check.matchedSG, check.correlation ?? 0)
     }
     print("Local archive reconciled")
   }

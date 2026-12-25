@@ -197,6 +197,12 @@ enum ShotRole: String, Codable, CaseIterable {
   case putt = "Putt"
 }
 
+enum BallStatus: String, Codable, CaseIterable {
+  case provisional = "Provisional"
+  case used = "Provisional in play"
+  case abandoned = "Provisional abandoned"
+}
+
 struct LoggedShot: Codable, Identifiable, Equatable {
   var id = UUID()
   var holeNumber: Int
@@ -218,6 +224,9 @@ struct LoggedShot: Codable, Identifiable, Equatable {
   var excludedFromDistance: Bool?
   var endpoint: ShotFix?
   var startLie: String?
+  var afterDrop: Bool?
+  var ballStatus: BallStatus?
+  var counts: Bool { ballStatus != .provisional && ballStatus != .abandoned }
 
   var penaltyStrokes: Int { max(0, penalties ?? (penalty ? 1 : 0)) }
   var isPutt: Bool {
@@ -230,7 +239,7 @@ struct LoggedShot: Codable, Identifiable, Equatable {
     return club == "Putter" && !isPutt
   }
   var eligibleForDistance: Bool {
-    penaltyStrokes == 0 && !recovery && !isPutt && role != .chip && club != "Putter"
+    counts && penaltyStrokes == 0 && !recovery && !isPutt && role != .chip && club != "Putter"
       && excludedFromDistance != true
   }
 

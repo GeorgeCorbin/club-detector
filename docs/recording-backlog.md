@@ -11,7 +11,10 @@ These notes cover the visible controls, workflows and previews in the two suppli
 - [x] Import a local history snapshot. Filter by source and time window, keep excluded rounds visible for review and preserve retired equipment.
 - [x] Review scoring trends and distribution, skill breakdowns, course summaries and hole replay. Compare measured club distances and dispersion.
 - [x] Drag a target to plan both legs with personal total-distance recommendations. Estimate crossings and layups on mapped holes.
-- [x] Share a scorecard for manual entry and export a private backup of Yardage rounds.
+- [x] Restore and export private Yardage backups. Preview conflicts, reopen cards, inspect revisions, recover from damaged storage and confirm deletions.
+- [x] Review discrepancies in strokes and putts, record drops, resolve provisional balls and mark pickups.
+- [x] Resume with gross score and relation to par. Enter a score using the relative-to-par grid. Share a front or back nine for manual entry.
+- [x] Inspect held-out strokes-remaining errors, sample counts and bias in My game.
 
 See the [guide](player-history.md) for calculation rules. The checklist below tracks the remaining work from each recording. Some items build on an existing screen.
 
@@ -76,7 +79,6 @@ See the [guide](player-history.md) for calculation rules. The checklist below tr
 - [ ] Nearby course suggestion, preview before starting, switch course, course-specific forum, tips and personal course stats.
 - [ ] Round setup with starting hole, 18/front/back, classic scoring, smart tracking and team mode. Show tee color, yardage, rating, slope, visibility, tournament settings and handicap exclusion.
 - [ ] Add players by name, recent partners, friends, guest, QR or invitation. Share live scores by link.
-- [ ] Add gross, score to par and scoring counts to the resume strip. Support confirmed deletion.
 
 ### Community, improvement and profile • 00:04–00:21 and 00:31
 
@@ -90,7 +92,7 @@ See the [guide](player-history.md) for calculation rules. The checklist below tr
 
 - [ ] Satellite layer, tee edit, location recenter, zoom tools, distance arcs, dispersion overlays, green maps, wind/slope previews and precise pin edits.
 - [ ] Show hole metadata, tee yardage, handicap, front/center/back bubbles and previous/next hole controls. Let a preview become a live round.
-- [ ] Manual track-shot action, quick score grid relative to par, putts, other stats, group scores, finish hole, reopen and correct.
+- [ ] Add group scores and fairway miss direction to the quick-score flow.
 - [ ] Separate premium previews and upgrade flows from basic yardage. Decide later whether any subscription UI belongs in this private app.
 
 ## Integration request • Send Yardage scores to 18Birdies
@@ -105,4 +107,4 @@ Goal — score once in Yardage and save the round to the player's own 18Birdies 
 
 ## Implementation order
 
-Use the [prioritized roadmap](../ROADMAP.md) for sequencing. Backup restore, reconciliation and validating the personal model can proceed without clubs. Keep the first field test focused on detection accuracy, GPS and a complete nine. Direct score transfer still depends on a supported write path.
+Use the [prioritized roadmap](../ROADMAP.md) for sequencing. Next offline work covers equipment assignments, time-based training goals and course matching. Keep the first field test focused on detection accuracy, GPS and a complete nine. Direct score transfer still depends on a supported write path.

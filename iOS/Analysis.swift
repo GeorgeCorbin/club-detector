@@ -124,8 +124,13 @@ struct PersonalBaseline {
       while j < sorted.count && sorted[j - 1].distance == sorted[j].distance { j += 1 }
       if sorted.count - j < size { j = sorted.count }
       let range = sorted[i..<j]
+      // Preserve exact support when all samples share the same start. A
+      // rounded mean can lie one ULP outside a single-point distance range.
+      let distance =
+        sorted[i].distance == sorted[j - 1].distance
+        ? sorted[i].distance : range.map(\.distance).mean!
       var current = Point(
-        distance: range.map(\.distance).mean!, strokes: range.map(\.strokes).mean!,
+        distance: distance, strokes: range.map(\.strokes).mean!,
         count: range.count)
       while let previous = result.last, previous.strokes > current.strokes {
         result.removeLast()
@@ -140,23 +145,40 @@ struct PersonalBaseline {
     }
     return result
   }
-  init(rounds: [PlayRound]) {
-    var training = [String: [(Double, Double)]]()
+  struct Observation {
+    let lie: String
+    let yards, strokes: Double
+    var band: String {
+      let limits: [Double] =
+        lie == "green" ? [1, 3, 6, 10, 20] : [25, 50, 100, 150, 200, 300, 400]
+      return lie + "." + String(limits.firstIndex { yards < $0 } ?? limits.count)
+    }
+  }
+
+  static func observations(_ rounds: [PlayRound]) -> [Observation] {
+    var result = [Observation]()
     for hole in rounds.filter({ !$0.excluded }).flatMap(\.holes) {
-      guard hole.shots.reduce(0, { $0 + 1 + $1.penalties }) == hole.score else { continue }
+      guard let pin = hole.pin, pin.count == 2,
+        hole.shots.reduce(0, { $0 + 1 + $1.penalties }) == hole.score
+      else { continue }
       var left = 0
       for s in hole.shots.reversed() {
         left += 1 + s.penalties
-        guard let lie = s.lie, let start = s.start, let pin = hole.pin else { continue }
+        guard let lie = s.lie, let start = s.start, start.count == 2 else { continue }
         let yards =
           hypot(
-            (pin[0] - start[0]) * 111132, (pin[1] - start[1]) * 111320 * cos(pin[0] * .pi / 180))
-          / 0.9144
-        guard yards < 800 else { continue }
-        training[lie, default: []].append((yards, Double(left)))
+            (pin[0] - start[0]) * 111132,
+            (pin[1] - start[1]) * 111320 * cos(pin[0] * .pi / 180)) / 0.9144
+        guard yards > 0 && yards < 800 else { continue }
+        result.append(Observation(lie: lie, yards: yards, strokes: Double(left)))
       }
     }
-    curves = training.mapValues { Self.fitted($0) }
+    return result
+  }
+  init(rounds: [PlayRound]) {
+    curves = Dictionary(grouping: Self.observations(rounds), by: \.lie).mapValues {
+      Self.fitted($0.map { ($0.yards, $0.strokes) })
+    }
   }
   func expected(lie: String, yards: Double) -> Double? {
     guard let line = curves[lie], let first = line.first, let last = line.last,
@@ -232,5 +254,136 @@ extension PlayRound {
       "Gross \(known.map(\.score).reduce(0,+))    Par \(known.map(\.par).reduce(0,+))    \(known.count) scored holes"
     )
     return lines.joined(separator: "\n")
+  }
+}
+
+// Score predictions once on a strictly later set. Keep published SG out of
+// training and out of the target. It is only a descriptive cross-check below.
+struct ModelCheck {
+  struct Errors {
+    var total = 0
+    var predicted = 0
+    var absolute = 0.0, squares = 0.0, signed = 0.0
+    var lieAbsolute = 0.0, bandAbsolute = 0.0
+    var mae: Double? { predicted == 0 ? nil : absolute / Double(predicted) }
+    var rmse: Double? { predicted == 0 ? nil : sqrt(squares / Double(predicted)) }
+    var bias: Double? { predicted == 0 ? nil : signed / Double(predicted) }
+    var byLie: Double? { predicted == 0 ? nil : lieAbsolute / Double(predicted) }
+    var byBand: Double? { predicted == 0 ? nil : bandAbsolute / Double(predicted) }
+    mutating func merge(_ other: Errors) {
+      total += other.total
+      predicted += other.predicted
+      absolute += other.absolute
+      squares += other.squares
+      signed += other.signed
+      lieAbsolute += other.lieAbsolute
+      bandAbsolute += other.bandAbsolute
+    }
+    mutating func add(_ actual: Double, _ estimate: Double?, lie: Double?, band: Double?) {
+      total += 1
+      guard let estimate, let lie else { return }
+      predicted += 1
+      let error = estimate - actual
+      absolute += abs(error)
+      squares += error * error
+      signed += error
+      lieAbsolute += abs(lie - actual)
+      bandAbsolute += abs((band ?? lie) - actual)
+    }
+  }
+
+  let trainingCount, testCount, testShots, matchedSG: Int
+  let firstTest, lastTest: Date
+  let trainSamples: [String: Int]
+  let correlation: Double?
+  var overall = Errors()
+  var lies = [String: Errors]()
+  struct WalkForward {
+    var error = Errors()
+    var rounds = 0, days = 0, improved = 0
+  }
+  // Expanding validation only inside the earlier training period. Freeze
+  // each day's fit before evaluating that entire day. Never reuse the holdout.
+  static func walkForward(_ rounds: [PlayRound], before: Date, minimum: Int = 10) -> WalkForward {
+    var report = WalkForward()
+    let eligible = rounds.filter {
+      !$0.excluded && floor($0.time / 86400) < floor(before.timeIntervalSince1970 / 86400)
+    }
+    let days = Dictionary(grouping: eligible) { floor($0.time / 86400) }
+    var prior = [PlayRound]()
+    for day in days.keys.sorted() {
+      let next = days[day]!
+      if prior.count >= minimum, let result = ModelCheck(rounds: prior + next, holdout: next.count)
+      {
+        report.error.merge(result.overall)
+        report.rounds += next.count
+        report.days += 1
+        report.improved += result.roundsBetter
+      }
+      prior += next
+    }
+    return report
+  }
+  var roundsBetter = 0
+  var roundsCompared = 0
+
+  init?(rounds: [PlayRound], holdout: Int = 10) {
+    let eligible = rounds.filter { !$0.excluded }.sorted { $0.time < $1.time }
+    guard holdout > 0, eligible.count > holdout else { return nil }
+    // Never split rounds sharing a UTC calendar date.
+    let cutoff = floor(eligible[eligible.count - holdout].time / 86400) * 86400
+    let training = eligible.filter { $0.time < cutoff }
+    let test = eligible.filter { $0.time >= cutoff }
+    guard !training.isEmpty else { return nil }
+    trainingCount = training.count
+    testCount = test.count
+    firstTest = test.first!.date
+    lastTest = test.last!.date
+    testShots = test.reduce(0) { $0 + $1.shots.count }
+    let model = PersonalBaseline(rounds: training)
+    let samples = PersonalBaseline.observations(training)
+    let groups = Dictionary(grouping: samples, by: \.lie)
+    trainSamples = groups.mapValues(\.count)
+    let means = groups.compactMapValues { $0.map(\.strokes).mean }
+    let bands = Dictionary(grouping: samples, by: \.band).compactMapValues {
+      $0.count >= 12 ? $0.map(\.strokes).mean : nil
+    }
+    var pairs = [(Double, Double)]()
+    for round in test {
+      var check = Errors()
+      for o in PersonalBaseline.observations([round]) {
+        let expected = model.expected(lie: o.lie, yards: o.yards)
+        let mean = means[o.lie]
+        let band = bands[o.band]
+        overall.add(o.strokes, expected, lie: mean, band: band)
+        lies[o.lie, default: Errors()].add(o.strokes, expected, lie: mean, band: band)
+        check.add(o.strokes, expected, lie: mean, band: band)
+      }
+      if check.predicted > 0 {
+        roundsCompared += 1
+        if check.absolute < check.bandAbsolute { roundsBetter += 1 }
+      }
+      for h in round.holes {
+        for item in model.comparison(h) {
+          if let sg = h.shots.first(where: { $0.number == item.number })?.sg {
+            pairs.append((item.gain, sg))
+          }
+        }
+      }
+    }
+    matchedSG = pairs.count
+    if let x = pairs.map(\.0).mean, let y = pairs.map(\.1).mean {
+      var xx = 0.0
+      var yy = 0.0
+      var xy = 0.0
+      for (a, b) in pairs {
+        xx += (a - x) * (a - x)
+        yy += (b - y) * (b - y)
+        xy += (a - x) * (b - y)
+      }
+      correlation = xx * yy > 0 ? xy / sqrt(xx * yy) : nil
+    } else {
+      correlation = nil
+    }
   }
 }

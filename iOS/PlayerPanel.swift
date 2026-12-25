@@ -228,3 +228,55 @@ struct SkillPanel: View {
     }.navigationTitle("Skill breakdown")
   }
 }
+
+struct ModelReport: View {
+  let check: ModelCheck
+  var body: some View {
+    GamePage {
+      let e = check.overall
+      Text("How many strokes were left?").font(Theme.condensedScaled(34))
+      Text(
+        "Trained on \(check.trainingCount) earlier eligible Arccos rounds. Tested on the next \(check.testCount) from \(check.firstTest.formatted(date: .abbreviated,time: .omitted)) to \(check.lastTest.formatted(date: .abbreviated,time: .omitted)). This check uses the full import, regardless of dashboard filters."
+      )
+      GameCard("Average absolute error") {
+        GameLine("Personal model", strokeText(e.mae, digits: 3))
+        GameLine("Lie and distance bands", strokeText(e.byBand, digits: 3))
+        GameLine("Lie only", strokeText(e.byLie, digits: 3))
+        Text(
+          "Lower is better. All three use the same \(e.predicted) positions. The model beat distance bands in \(check.roundsBetter) of \(check.roundsCompared) comparable rounds."
+        ).font(Theme.regular(15))
+      }
+      GameCard("Coverage and bias") {
+        GameLine("Predicted", "\(e.predicted) of \(check.testShots) shots")
+        GameLine("Average bias", strokeText(e.bias, digits: 2, signed: true))
+        Text(
+          "Positive bias means the model expected more strokes than you took. Missing positions or lies and distances beyond the fitted range have no estimate."
+        ).font(Theme.regular(15))
+      }
+      GameCard("Results by lie") {
+        ForEach(check.lies.keys.sorted(), id: \.self) { key in
+          if let row = check.lies[key] {
+            GameLine(key.capitalized, strokeText(row.mae, digits: 2) + " avg. error")
+            Text(
+              "\(check.trainSamples[key] ?? 0) training samples · \(row.predicted)/\(row.total) tested"
+                + (row.predicted < 30 ? " · Limited data" : "")
+            )
+            .font(Theme.regular(14)).foregroundStyle(Theme.muted)
+            Divider()
+          }
+        }
+      }
+      if let corr = check.correlation {
+        GameCard("Shot comparison") {
+          GameLine("Correlation with Arccos SG", strokeText(corr, digits: 2))
+          Text(
+            "Across \(check.matchedSG) matched shots. Correlation measures how the values move together. Each uses a different benchmark, and both use the same shot locations."
+          ).font(Theme.regular(15))
+        }
+      }
+      Text(
+        "This is a historical check. Live estimates use all eligible imported rounds. They do not predict carry or confirm sensor accuracy."
+      ).foregroundStyle(Theme.muted)
+    }.navigationTitle("Personal model").navigationBarTitleDisplayMode(.inline)
+  }
+}

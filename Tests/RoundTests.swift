@@ -116,12 +116,11 @@ enum Haptics {
     restored.setExcluded(true, roundID: roundID)
     precondition(restored.beginSession(course))
     precondition(restored.activeRoundID != roundID && !restored.activeRound!.hasContent)
-    restored.setScore(for: course, holeIndex: 2, strokes: 4, putts: 6)
-    precondition(restored.activeRound!.scores[2].putts == 4)
+    restored.setScore(for: course, holeIndex: 11, strokes: 4, putts: 6)
+    precondition(restored.activeRound!.scores[11].putts == 4)
     restored.clearRound(for: course)
     precondition(!restored.activeRound!.hasContent)
     let decoder = JSONDecoder()
-    decoder.dateDecodingStrategy = .iso8601
     let copy = try decoder.decode(RoundBackup.self, from: restored.backupData())
     let prior = copy.rounds.first { $0.id == roundID }!
     precondition(
@@ -165,19 +164,142 @@ enum Haptics {
       precondition(record.roundLength == (id == "same-nine" ? .frontNine : .eighteen))
       precondition(record.currentIndex == (id == "same-nine" ? 0 : 11))
       precondition(record.scheduledIndices.contains(record.currentIndex))
+      if let p = restored.pendingShots.first {
+        precondition(!restored.finishSession())
+        restored.discardPendingShot(p.id)
+      }
       precondition(restored.finishSession())
     }
+    try verifyRestore(course: course, prefs: prefs, folder: folder.appending(path: "restore"))
     let corrupt = Course(name: "Corrupt", id: "bad", holes: nine.holes)
     prefs.set(Data("bad data".utf8), forKey: "pending.bad")
     precondition(!restored.beginSession(corrupt) && restored.storageError != nil)
     precondition(prefs.data(forKey: "pending.bad") == Data("bad data".utf8))
-    let badFile = folder.appending(path: UUID().uuidString + ".json")
+    let badFile = folder.appending(path: "library.index")
     try Data("invalid".utf8).write(to: badFile)
     let blocked = RoundStore(defaults: prefs, directory: folder)
     precondition(blocked.storageError != nil && !blocked.beginSession(course))
     precondition((try? Data(contentsOf: badFile)) == Data("invalid".utf8))
+    let repair = try blocked.restorePlan(restored.backupData())
+    precondition(repair.recovery)
+    try blocked.restore(repair, replacing: [])
+    let recovered = RoundStore(defaults: prefs, directory: folder)
+    precondition(recovered.storageError == nil && recovered.rounds.count == restored.rounds.count)
+    let copies = try FileManager.default.contentsOfDirectory(
+      at: folder.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+    let preserved = copies.first {
+      $0.lastPathComponent.hasPrefix("Unrecovered-" + folder.lastPathComponent + "-")
+    }
+    precondition(
+      preserved != nil
+        && (try? Data(contentsOf: preserved!.appending(path: "library.index")))
+          == Data("invalid".utf8)
+    )
+    if let preserved { try FileManager.default.removeItem(at: preserved) }
     print(
       "Round persistence, relaunch, independent sessions, migration, scoring, editing and backup passed"
+    )
+  }
+
+  @MainActor static func verifyRestore(course: Course, prefs: UserDefaults, folder: URL) throws {
+    let store = RoundStore(defaults: prefs, directory: folder)
+    store.roundLength = .eighteen
+    precondition(store.beginSession(course))
+    let t = Date()
+    store.logShot(
+      course: course, holeNumber: 1, club: "Driver", location: course.holes[0].tee.location,
+      timestamp: t)
+    store.logShot(
+      course: course, holeNumber: 1, club: "PW", location: course.holes[0].green.location,
+      timestamp: t.addingTimeInterval(30), penalties: 1, afterDrop: true)
+    let first = store.activeRound!.shots[0]
+    precondition(store.activeRound!.distance(for: first) == nil)
+    store.logShot(
+      course: course, holeNumber: 1, club: "Putter", location: nil, ballStatus: .provisional)
+    let ball = store.activeRound!.unresolved[0].id
+    precondition(!store.finishSession() && store.activeRound!.tracked(0)?.strokes == 3)
+    store.resolve(ball, used: true)
+    precondition(store.activeRound!.tracked(0)?.putts == 1)
+    store.undoLastEdit()
+    store.resolve(ball, used: false)
+    store.setScore(for: course, holeIndex: 0, strokes: 4, putts: 1)
+    let check = store.activeRound!.checks[0]
+    precondition(check.reason.contains("putts") && check.reason.contains("Strokes"))
+    store.setPickup(true, hole: 2)
+    precondition(store.activeRound!.checks[1].reason.contains("Picked up"))
+    store.undoLastEdit()
+    precondition(store.activeRound!.pickups == nil)
+    precondition(store.finishSession())
+    let original = store.rounds[0]
+    let backup = try store.backupData()
+    let same = try store.restorePlan(backup)
+    precondition(same.entries.first?.status == .duplicate)
+    try store.reopen(original)
+    precondition(store.beginSession(course))
+    store.setScore(for: course, holeIndex: 0, strokes: 3, putts: 0)
+    precondition(store.finishSession())
+    let changed = store.rounds[0]
+    precondition(changed.revisions == [original] && changed.checks.first?.id == 1)
+    let conflict = try store.restorePlan(backup)
+    precondition(conflict.entries[0].status == .conflict)
+    try store.restore(conflict, replacing: [])
+    precondition(store.rounds[0] == changed)
+    try store.restore(conflict, replacing: [original.id])
+    precondition(
+      store.rounds[0].strokes == 4 && store.rounds[0].revisions?.last == changed.snapshot)
+    precondition((try? store.restore(conflict, replacing: [original.id])) == nil)
+    try store.reopen(store.rounds[0], revision: 1)
+    precondition(store.rounds[0].strokes == 3)
+    let reordered = Course(name: course.name, id: course.id, holes: course.holes.reversed())
+    precondition(store.beginSession(reordered))
+    precondition(
+      store.activeRound!.scores.last?.strokes == 3 && store.activeRound!.currentIndex == 17)
+    store.pauseSession()
+    try store.deleteRound(store.rounds[0])
+    let empty = RoundStore(defaults: prefs, directory: folder)
+    precondition(empty.rounds.isEmpty && empty.storageError == nil)
+    let plan = try empty.restorePlan(backup)
+    precondition(plan.entries[0].status == .add)
+    try empty.restore(plan, replacing: [])
+    let after = RoundStore(defaults: prefs, directory: folder)
+    precondition(after.rounds == [original])
+    let writer = RoundArchive(
+      directory: folder, writeIndex: { _, _ in throw CocoaError(.fileWriteOutOfSpace) })
+    let before = try writer.load()
+    var extra = original
+    extra.id = UUID()
+    precondition((try? writer.replace([changed, extra], previous: before)) == nil)
+    let intact = try writer.load()
+    precondition(intact == before)
+    let old = JSONEncoder()
+    old.dateEncodingStrategy = .iso8601
+    let legacy = try old.encode(RoundBackup(version: 1, rounds: [original]))
+    let oldRound = try after.restorePlan(legacy).entries[0].incoming
+    precondition(oldRound.id == original.id && oldRound.strokes == 4)
+    var damaged = original
+    damaged.shots[0].lat = 999
+    for invalid in [
+      RoundBackup(version: 2, rounds: [damaged]),
+      RoundBackup(version: 2, rounds: [original, original]), RoundBackup(version: 42, rounds: []),
+    ] {
+      precondition((try? after.restorePlan(JSONEncoder().encode(invalid))) == nil)
+    }
+    precondition((try? after.restorePlan(Data(backup.dropLast()))) == nil)
+    precondition(after.rounds == before)
+    precondition(after.beginSession(course))
+    var duplicateOpen = after.activeRound!
+    duplicateOpen.id = UUID()
+    let blocked = try after.backupData()
+    after.pauseSession()
+    let another = try after.restorePlan(
+      JSONEncoder().encode(RoundBackup(version: 2, rounds: [duplicateOpen])))
+    precondition(another.entries[0].status == .blocked && !blocked.isEmpty)
+    // Two stores cannot overwrite each other from stale in-memory state.
+    try after.deleteRound(after.rounds[0])
+    after.setExcluded(true, roundID: original.id)
+    precondition((try? empty.deleteRound(original)) == nil)
+    print(
+      "Restore, conflicts, revisions, deletion, scoring rules, stale writes and full storage passed"
     )
   }
 }

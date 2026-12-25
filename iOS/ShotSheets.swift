@@ -161,6 +161,8 @@ struct ClubPickerSheet: View {
   @State private var role: ShotRole?
   @State private var excluded = false
   @State private var lie: String?
+  @State private var afterDrop = false
+  @State private var ballStatus: BallStatus?
   @State private var recovery: Bool = false
 
   init(course: Course, purpose: Purpose, store: RoundStore) {
@@ -172,6 +174,8 @@ struct ClubPickerSheet: View {
       _role = State(initialValue: shot.role)
       _excluded = State(initialValue: shot.excludedFromDistance ?? false)
       _lie = State(initialValue: shot.startLie)
+      _afterDrop = State(initialValue: shot.afterDrop ?? false)
+      _ballStatus = State(initialValue: shot.ballStatus)
       _recovery = State(initialValue: shot.recovery)
     }
   }
@@ -268,11 +272,21 @@ struct ClubPickerSheet: View {
               }
             }
           }
+          Toggle("After drop", isOn: $afterDrop)
+          Picker("Ball", selection: $ballStatus) {
+            Text("Original ball").tag(Optional<BallStatus>.none)
+            ForEach(BallStatus.allCases, id: \.self) { status in
+              Text(status.rawValue).tag(Optional(status))
+            }
+          }
           Toggle("Exclude from distance stats", isOn: $excluded)
         } label: {
           HStack(spacing: 5) {
             if excluded { Image(systemName: "eye.slash") }
-            Text(role?.rawValue ?? lie?.capitalized ?? "Type & lie").font(Theme.semiBold(15))
+            Text(
+              ballStatus?.rawValue
+                ?? (afterDrop ? "After drop" : role?.rawValue ?? lie?.capitalized ?? "Type & lie")
+            ).font(Theme.semiBold(15))
               .lineLimit(1)
               .minimumScaleFactor(0.7)
           }
@@ -362,7 +376,7 @@ struct ClubPickerSheet: View {
         location: location,
         penalty: penalties > 0,
         recovery: recovery, penalties: penalties, role: role, excludedFromDistance: excluded,
-        startLie: lie
+        startLie: lie, afterDrop: afterDrop, ballStatus: ballStatus
       )
     case .resolvePending(let pending):
       store.confirmPendingShot(
@@ -370,7 +384,7 @@ struct ClubPickerSheet: View {
         club: club,
         penalty: penalties > 0,
         recovery: recovery, penalties: penalties, role: role, excludedFromDistance: excluded,
-        startLie: lie,
+        startLie: lie, afterDrop: afterDrop, ballStatus: ballStatus,
         in: course
       )
     case .resolveUnrecognised(let burst):
@@ -383,7 +397,7 @@ struct ClubPickerSheet: View {
         penalty: penalties > 0,
         recovery: recovery,
         timestamp: burst.detectedAt, penalties: penalties, role: role,
-        excludedFromDistance: excluded, startLie: lie
+        excludedFromDistance: excluded, startLie: lie, afterDrop: afterDrop, ballStatus: ballStatus
       )
     case .editExisting(let shot):
       store.updateShot(
@@ -392,10 +406,10 @@ struct ClubPickerSheet: View {
         newClub: club,
         penalty: penalties > 0,
         recovery: recovery, penalties: penalties, role: role, excludedFromDistance: excluded,
-        startLie: lie
+        startLie: lie, afterDrop: afterDrop, ballStatus: ballStatus
       )
     }
-    dismiss()
+    if store.storageError == nil { dismiss() }
   }
 }
 

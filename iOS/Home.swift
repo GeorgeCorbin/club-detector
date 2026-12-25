@@ -99,6 +99,7 @@ struct Home: View {
   @ObservedObject var store: RoundStore
   @ObservedObject var monitor: AcousticMonitor
   @StateObject private var library = HistoryLibrary()
+  @State private var deletionIssue: String?
   @State private var showGame = false
   @State private var playingClubs = [StrategyClub]()
   @StateObject private var gps = GPS()
@@ -272,35 +273,35 @@ struct Home: View {
 
         ScrollView {
           VStack(alignment: .leading, spacing: 18) {
-            if let error = store.storageError ?? library.issue {
+            if let error = deletionIssue ?? store.storageError ?? library.issue {
               Text(error).font(Theme.regular(15)).foregroundStyle(Theme.flag)
             }
             if query.isEmpty && !browsingAll {
               ForEach(store.rounds.filter { $0.finishedAt == nil }) { saved in
-                Button {
-                  if let entry = (Self.featured + directory).first(where: {
-                    $0.id == saved.courseID
-                  }), let loaded = entry.read() {
-                    selectedEntry = entry
-                    selectedCourseCache = loaded
-                    startSelectedCourse(loaded)
-                  } else {
-                    showingProblem = true
-                  }
-                } label: {
-                  HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                      Text(saved.courseName).font(Theme.semiBold(17))
-                      Text(
-                        "\(saved.playedCount) scored · \(saved.strokes) strokes · \(saved.pending.count) pending"
-                      ).font(Theme.regular(14))
+                ActiveRoundResumeCard(
+                  courseName: saved.courseName,
+                  currentHole: saved.holeNumbers[saved.currentIndex], grossStrokes: saved.strokes,
+                  relationToPar: saved.relative, holesScored: saved.playedCount,
+                  totalHoles: saved.scheduledIndices.count,
+                  onResume: {
+                    if let entry = (Self.featured + directory).first(where: {
+                      $0.id == saved.courseID
+                    }),
+                      let loaded = entry.read()
+                    {
+                      selectedEntry = entry
+                      selectedCourseCache = loaded
+                      startSelectedCourse(loaded)
+                    } else {
+                      showingProblem = true
                     }
-                    Spacer()
-                    Text("Resume H\(saved.holeNumbers[saved.currentIndex])").font(
-                      Theme.semiBold(16))
-                  }.padding(14).foregroundStyle(Theme.green).background(
-                    Theme.greenTint, in: RoundedRectangle(cornerRadius: 14))
-                }.buttonStyle(.plain).accessibilityIdentifier("resume." + saved.courseID)
+                  }, pendingCount: saved.pending.count + saved.unresolved.count,
+                  useStickyResume: saved.courseID == selectedEntry.id,
+                  onDiscard: {
+                    do { try store.deleteRound(saved) } catch {
+                      deletionIssue = error.localizedDescription
+                    }
+                  })
               }
             }
             // Course list

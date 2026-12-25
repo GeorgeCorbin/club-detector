@@ -5,6 +5,14 @@ struct RoundReview: View {
   @ObservedObject var store: RoundStore
   @EnvironmentObject private var library: HistoryLibrary
   @State private var selected: Int?
+  @Environment(\.dismiss) private var dismiss
+  @State private var action: RoundAction?
+  @State private var issue: String?
+  private enum RoundAction {
+    case reopen(Int?)
+    case delete
+  }
+  @State private var transfer = false
   private var saved: SavedRound? { store.rounds.first { round.id == "local-" + $0.id.uuidString } }
   private var current: PlayHole? {
     round.holes.first { $0.number == selected } ?? round.holes.first
@@ -28,6 +36,11 @@ struct RoundReview: View {
           "Include in player stats",
           isOn: Binding(
             get: { !saved.excluded }, set: { store.setExcluded(!$0, roundID: saved.id) }))
+        if !saved.pickupNumbers.isEmpty {
+          Text("Picked up · Holes " + saved.pickupNumbers).foregroundStyle(Theme.muted)
+        }
+        Button("18Birdies scorecard") { transfer = true }.frame(minHeight: 44)
+          .sheet(isPresented: $transfer) { EighteenBirdiesTransferSheet(round: saved) }
         if saved.migrated {
           Text("Recovered from an earlier scorecard. The date may reflect migration.")
             .foregroundStyle(Theme.muted)
@@ -103,6 +116,60 @@ struct RoundReview: View {
           Text(
             "For manual entry in 18Birdies or another scorecard. Only scored holes are included."
           ).foregroundStyle(Theme.muted)
+        }
+      }
+      if let saved {
+        GameCard("Manage round") {
+          if let versions = saved.revisions, !versions.isEmpty {
+            DisclosureGroup("Revision history · \(versions.count)") {
+              ForEach(versions.indices.reversed(), id: \.self) { i in
+                let v = versions[i]
+                VStack(alignment: .leading, spacing: 6) {
+                  Text(
+                    "Version \(i+1) · " + (v.modifiedAt ?? v.finishedAt ?? v.startedAt).formatted())
+                  Text(v.review.scoreText(tee: v.teeSet.rawValue)).font(Theme.regular(14))
+                  Button("Reopen version \(i+1)") { action = .reopen(i) }.frame(minHeight: 44)
+                }.padding(.vertical, 8)
+              }
+            }
+          }
+          Button("Reopen for corrections") { action = .reopen(nil) }
+            .frame(minHeight: 44).accessibilityIdentifier("reopenRound")
+          Button("Delete round", role: .destructive) { action = .delete }.frame(minHeight: 44)
+          if let issue { Text(issue).foregroundStyle(Theme.flag) }
+        }
+        .confirmationDialog(
+          "Manage this round?",
+          isPresented: Binding(get: { action != nil }, set: { if !$0 { action = nil } }),
+          presenting: action
+        ) { choice in
+          switch choice {
+          case .delete:
+            Button("Delete round and revisions", role: .destructive) {
+              do {
+                try store.deleteRound(saved)
+                dismiss()
+              } catch { issue = error.localizedDescription }
+            }
+          case .reopen(let revision):
+            Button("Reopen round") {
+              do {
+                try store.reopen(saved, revision: revision)
+                dismiss()
+              } catch { issue = error.localizedDescription }
+            }
+          }
+        } message: { choice in
+          switch choice {
+          case .delete:
+            Text(
+              "This permanently removes the card, shot history and all its revisions from this phone."
+            )
+          case .reopen:
+            Text(
+              "The current card will be saved as a revision. Use Resume on the start screen to edit it. Stats will update when you finish."
+            )
+          }
         }
       }
     }.navigationTitle("Round review")

@@ -107,18 +107,20 @@ final class RoundStore: ObservableObject {
     do {
       let record: SavedRound
       if let opened = openRound(for: course.id) {
-        guard opened.holeNumbers == fresh.holeNumbers else { throw RoundFileError.layoutChanged }
-        record = opened
+        record = try opened.aligned(to: fresh)
+        if record != opened && !commit(record) { return false }
       } else {
-        if !rounds.contains(where: { $0.courseID == course.id }),
+        if !defaults.bool(forKey: "migrated." + course.id),
+          !rounds.contains(where: { $0.courseID == course.id }),
           let old = try archive.legacy(fresh, defaults: defaults)
         {
           record = old
         } else {
           record = fresh
         }
-        try archive.save(record)
+        try archive.replace([record] + rounds, previous: rounds)
         rounds.insert(record, at: 0)
+        defaults.set(true, forKey: "migrated." + course.id)
       }
       storageError = nil
       pauseSession()
@@ -145,7 +147,9 @@ final class RoundStore: ObservableObject {
 
   @discardableResult
   func finishSession() -> Bool {
-    guard change({ $0.finishedAt = Date() }, undoable: false) else { return false }
+    guard activeRound?.canFinish == true, change({ $0.finishedAt = Date() }, undoable: false) else {
+      return false
+    }
     pauseSession()
     return true
   }
@@ -161,7 +165,8 @@ final class RoundStore: ObservableObject {
   }
 
   func recordHole(_ index: Int) {
-    guard let round = activeRound, round.scores.indices.contains(index), index != round.currentIndex
+    guard let round = activeRound, round.scheduledIndices.contains(index),
+      index != round.currentIndex
     else { return }
     if change({ $0.currentIndex = index }, undoable: false) {
       defaults.set(index, forKey: "last." + round.courseID)
@@ -179,10 +184,80 @@ final class RoundStore: ObservableObject {
     return try archive.backup(rounds)
   }
 
-  private func commit(_ next: SavedRound) -> Bool {
+  func restorePlan(_ data: Data) throws -> RestorePlan {
+    guard activeRoundID == nil else { throw RoundFileError.unavailable }
+    return try RestorePlan(data, current: rounds, recovery: archiveUnavailable)
+  }
+
+  func restore(_ plan: RestorePlan, replacing: Set<UUID>) throws {
+    guard plan.recovery == archiveUnavailable, activeRoundID == nil, plan.previous == rounds else {
+      throw RoundFileError.stale
+    }
+    let merged = try plan.merged(replacing: replacing)
+    if plan.recovery {
+      try archive.recover(from: merged)
+      archiveUnavailable = false
+    } else {
+      try archive.replace(merged, previous: rounds)
+    }
+    rounds = merged
+    storageError = nil
+  }
+
+  func deleteRound(_ round: SavedRound) throws {
+    guard !archiveUnavailable, activeRoundID == nil, rounds.contains(round) else {
+      throw RoundFileError.stale
+    }
+    let kept = rounds.filter { $0.id != round.id }
+    defaults.set(true, forKey: "migrated." + round.courseID)
+    try archive.replace(kept, previous: rounds)
+    rounds = kept
+    storageError = nil
+  }
+
+  func reopen(_ round: SavedRound, revision: Int? = nil) throws {
+    guard activeRoundID == nil, round.finishedAt != nil, rounds.contains(round) else {
+      throw RoundFileError.stale
+    }
+    guard openRound(for: round.courseID) == nil else { throw RoundFileError.occupied }
+    let versions = round.revisions ?? []
+    var next = round.snapshot
+    if let revision {
+      guard versions.indices.contains(revision) else { throw RoundFileError.stale }
+      next = versions[revision]
+    }
+    next.revisions = versions + [round.snapshot]
+    next.finishedAt = nil
+    next.modifiedAt = Date()
+    let updated = rounds.map { $0.id == round.id ? next : $0 }
+    try archive.replace(updated, previous: rounds)
+    rounds = updated
+    storageError = nil
+  }
+
+  func setPickup(_ pickedUp: Bool, hole: Int) {
+    change { r in
+      if r.pickups == nil { r.pickups = [:] }
+      r.pickups?[hole] = pickedUp ? Date() : nil
+    }
+  }
+
+  func resolve(_ shot: UUID, used: Bool) {
+    change { r in
+      guard let i = r.shots.firstIndex(where: { $0.id == shot && $0.ballStatus == .provisional })
+      else { return }
+      r.shots[i].ballStatus = used ? .used : .abandoned
+    }
+  }
+
+  private func commit(_ record: SavedRound) -> Bool {
+    var next = record
+    next.modifiedAt = Date()
     guard let idx = rounds.firstIndex(where: { $0.id == next.id }) else { return false }
     do {
-      try archive.save(next)
+      var updated = rounds
+      updated[idx] = next
+      try archive.replace(updated, previous: rounds)
       storageError = nil
       rounds[idx] = next
       return true
@@ -212,6 +287,7 @@ final class RoundStore: ObservableObject {
         record.scores = previous.scores
         record.pending = previous.pending
         record.pins = previous.pins
+        record.pickups = previous.pickups
       }, undoable: false)
     {
       undoStack.removeLast()
@@ -230,7 +306,8 @@ final class RoundStore: ObservableObject {
     self.defaults = defaults
     archive = RoundArchive(directory: directory)
     do { rounds = try archive.load() } catch {
-      storageError = error.localizedDescription
+      storageError =
+        "Can’t read the round archive. Use My game → Manage history → Restore Yardage rounds to recover from a backup."
       archiveUnavailable = true
     }
     if let data = defaults.data(forKey: "registeredTags"),
@@ -330,7 +407,7 @@ final class RoundStore: ObservableObject {
     timestamp: Date = Date(),
     pending: PendingShot? = nil,
     penalties: Int? = nil, role: ShotRole? = nil, excludedFromDistance: Bool = false,
-    startLie: String? = nil
+    startLie: String? = nil, afterDrop: Bool = false, ballStatus: BallStatus? = nil
   ) -> Bool {
     guard let current = activeRound, current.courseID == course.id,
       current.holeNumbers.contains(holeNumber)
@@ -350,7 +427,8 @@ final class RoundStore: ObservableObject {
         ?? location.flatMap { $0.horizontalAccuracy >= 0 ? $0.horizontalAccuracy : nil },
       fixTimestamp: pending?.fixTimestamp ?? location?.timestamp,
       evidence: pending?.evidence, matchScore: pending?.matchScore, role: role,
-      penalties: count, excludedFromDistance: excludedFromDistance, startLie: startLie
+      penalties: count, excludedFromDistance: excludedFromDistance, startLie: startLie,
+      afterDrop: afterDrop, ballStatus: ballStatus
     )
     guard
       change({ record in
@@ -368,7 +446,7 @@ final class RoundStore: ObservableObject {
   func updateShot(
     course: Course, shotID: UUID, newClub: String, penalty: Bool, recovery: Bool,
     penalties: Int? = nil, role: ShotRole? = nil, excludedFromDistance: Bool = false,
-    startLie: String? = nil
+    startLie: String? = nil, afterDrop: Bool = false, ballStatus: BallStatus? = nil
   ) {
     guard activeRound?.courseID == course.id else { return }
     let count = max(0, penalties ?? (penalty ? 1 : 0))
@@ -381,6 +459,8 @@ final class RoundStore: ObservableObject {
       round.shots[idx].role = role
       round.shots[idx].excludedFromDistance = excludedFromDistance
       round.shots[idx].startLie = startLie
+      round.shots[idx].afterDrop = afterDrop
+      round.shots[idx].ballStatus = ballStatus
     }) {
       lastUsedClub = newClub
     }
@@ -523,6 +603,7 @@ final class RoundStore: ObservableObject {
     recovery: Bool = false,
     penalties: Int? = nil,
     role: ShotRole? = nil, excludedFromDistance: Bool = false, startLie: String? = nil,
+    afterDrop: Bool = false, ballStatus: BallStatus? = nil,
     in course: Course
   ) {
     guard let pending = pendingShots.first(where: { $0.id == pendingID }) else { return }
@@ -530,7 +611,7 @@ final class RoundStore: ObservableObject {
       course: course, holeNumber: pending.holeNumber, club: club, location: pending.location,
       penalty: penalty, recovery: recovery, timestamp: pending.detectedAt, pending: pending,
       penalties: penalties, role: role, excludedFromDistance: excludedFromDistance,
-      startLie: startLie)
+      startLie: startLie, afterDrop: afterDrop, ballStatus: ballStatus)
   }
 
   func discardPendingShot(_ pendingID: UUID) {
@@ -574,7 +655,7 @@ final class RoundStore: ObservableObject {
   func setScore(for course: Course, holeIndex: Int, score: HoleScore) {
     guard activeRound?.courseID == course.id else { return }
     change { record in
-      guard record.scores.indices.contains(holeIndex) else { return }
+      guard record.scheduledIndices.contains(holeIndex) else { return }
       var validated = score
       validated.putts = max(0, min(score.strokes, score.putts))
       record.scores[holeIndex] = score.strokes > 0 ? validated : HoleScore()
@@ -588,6 +669,7 @@ final class RoundStore: ObservableObject {
       round.scores = Array(repeating: HoleScore(), count: course.holes.count)
       round.pending = []
       round.pins = nil
+      round.pickups = nil
     }) {
       activePendingShotID = nil
       unrecognisedBurst = nil

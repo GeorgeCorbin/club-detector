@@ -7,8 +7,10 @@ The first milestone is a full offline nine that can be interrupted, corrected, f
 - [x] Separate repeat visits by round ID. Persist scores, fixes, accuracy, evidence, pin edits, pending detections and current hole. Resume an unfinished round. Preserve legacy course records on first open.
 - [x] Review and replay holes, correct a club, move a start to the current position, mark a finish and undo changes. Record penalties, recoveries, lies, putts and chips independently.
 - [x] Keep imports separate from native rounds. Reconcile scores and SG, retain excluded history and retired clubs, and export a local Yardage backup.
-- [ ] Next offline work — add validated restore with a conflict preview, round-level deletion and reopening of finished rounds with revision history. Exercise low storage, damaged files and migration across course versions. Never overwrite a newer edit silently.
-- [ ] Add explicit drop, provisional and pickup events. Reconcile unscored holes, unmatched shot counts and missed putts before finishing. Keep confirmation in the loop.
+- [x] Preview backup conflicts, skip duplicates, reject stale changes and keep a revision when replacing a card. Reopen finished rounds, review earlier versions and confirm deletion.
+- [x] Test corrupted files, interrupted writes under simulated storage pressure, stale previews, changed layouts and migration. Preserve the damaged files during recovery.
+- [x] Record drops, provisional outcomes and pickups. Review missing scores, stroke differences and putt differences before finishing. Keep manual scores authoritative.
+- [ ] Field acceptance remains open. Complete a real nine with airplane mode on, pause mid-round and reconcile the result against a paper scorecard.
 
 ## P1 · Use the history to improve decisions
 
@@ -16,7 +18,9 @@ The first milestone is a full offline nine that can be interrupted, corrected, f
 - [x] Compare published club profiles with measured samples. Group by actual equipment for gapping and by club type for skill comparisons. Draw dispersion from measured coordinates.
 - [x] Estimate personal strokes gained on supported shot transitions using historical outcomes by lie and distance. Keep these estimates separate from provider SG.
 - [x] Calculate line-of-play hazard crossings and conservative layups on mapped holes. Suggest clubs from total-distance history for both target legs. Preserve the raw GPS distance.
-- [ ] Next offline work — backtest the personal model on held-out dates, display sample support and error, and add equipment assignment history for replacements. Provide a practice focus with dated goals and a progress comparison.
+- [x] Test strokes remaining on strictly later rounds. Report support, error and bias by lie, compare with fixed distance bands and run an earlier expanding-window check. See [model validation](docs/player-history.md#checking-the-personal-model).
+- [ ] Next offline work — preserve equipment assignment history when replacing sensors or clubs. Add practice goals with start dates and progress comparisons.
+- [ ] Test how quickly the model adapts to changing skill. Compare recency weighting with the current fit and reserve future rounds for confirmation.
 - [ ] Add a course matching review before linking imported IDs to local layouts. Verify actual tee positions, slope, ratings and par. Persist provenance and versioned, reversible front/center/back corrections.
 - [ ] Package layouts with date, checksum and attribution. Audit gaps and swapped nines against scorecards. Test cold starts offline and display missing targets explicitly.
 - [ ] Evaluate licensed overhead imagery, green slopes, elevation and weather. Keep any plays-like estimates separate from raw measurements. Require measured carry before offering a club for clearing water.
@@ -30,7 +34,7 @@ The first milestone is a full offline nine that can be interrupted, corrected, f
 
 ## P2 · Integrations and additional surfaces
 
-- [x] Share a score-only text summary from round review for manual entry. Keep coordinates out of it.
+- [x] Offer the 18Birdies manual grid during play and in finished Yardage rounds. Preserve actual hole numbers and blank scores. Keep coordinates out of the shared text.
 - [ ] [18Birdies transfer](docs/recording-backlog.md#integration-request--send-yardage-scores-to-18birdies) needs a supported write path, consent, duplicate protection, corrections and read-back verification.
 - [ ] Compare geometry coverage, cost, offline rights and refresh limits across sources. Track verified layouts by region and report regressions when snapshots change.
 - [ ] Revisit watch and lock-screen controls, favorites, course download management, backup sync, group play, photos, training plans and optional sharing after the solo round is reliable.

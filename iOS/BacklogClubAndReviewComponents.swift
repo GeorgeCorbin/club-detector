@@ -618,37 +618,41 @@ struct EighteenBirdiesTransferCard: View {
   let pars: [Int]
   let scores: [HoleScore]
 
-  @State private var accountConnected: Bool = false
+  let numbers: [Int]
+  let date: Date
   @State private var copiedConfirmation: Bool = false
-  @State private var transferStatusNote: String? = nil
+  private var scheduled: [Int] { Array(roundLength.activeIndices(for: scores.count)) }
 
   init(
     courseName: String,
     teeSet: TeeSet,
     roundLength: RoundLength,
     pars: [Int],
-    scores: [HoleScore]
+    scores: [HoleScore], numbers: [Int]? = nil, date: Date = Date()
   ) {
     self.courseName = courseName
     self.teeSet = teeSet
     self.roundLength = roundLength
     self.pars = pars
     self.scores = scores
+    self.numbers = numbers ?? scores.indices.map { $0 + 1 }
+    self.date = date
   }
 
   static func samplePreview() -> EighteenBirdiesTransferCard {
     let samplePars = [4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4]
-    let sampleScores: [HoleScore] = [
-      HoleScore(strokes: 4, putts: 2),
-      HoleScore(strokes: 5, putts: 2),
-      HoleScore(strokes: 3, putts: 1),
-      HoleScore(strokes: 5, putts: 2),
-      HoleScore(strokes: 4, putts: 2),
-      HoleScore(strokes: 4, putts: 2),
-      HoleScore(strokes: 4, putts: 2),
-      HoleScore(strokes: 5, putts: 2),
-      HoleScore(strokes: 4, putts: 1),
-    ] + Array(repeating: HoleScore(strokes: 0, putts: 2), count: 9)
+    let sampleScores: [HoleScore] =
+      [
+        HoleScore(strokes: 4, putts: 2),
+        HoleScore(strokes: 5, putts: 2),
+        HoleScore(strokes: 3, putts: 1),
+        HoleScore(strokes: 5, putts: 2),
+        HoleScore(strokes: 4, putts: 2),
+        HoleScore(strokes: 4, putts: 2),
+        HoleScore(strokes: 4, putts: 2),
+        HoleScore(strokes: 5, putts: 2),
+        HoleScore(strokes: 4, putts: 1),
+      ] + Array(repeating: HoleScore(strokes: 0, putts: 2), count: 9)
     return EighteenBirdiesTransferCard(
       courseName: "Alfred “Tup” Holmes",
       teeSet: .white,
@@ -659,46 +663,42 @@ struct EighteenBirdiesTransferCard: View {
   }
 
   private var playedCount: Int {
-    scores.filter { $0.strokes > 0 }.count
+    scheduled.filter { scores[$0].strokes > 0 }.count
   }
 
   private var grossTotal: Int {
-    scores.reduce(0) { $0 + ($1.strokes > 0 ? $1.strokes : 0) }
+    scheduled.map { scores[$0] }.reduce(0) { $0 + ($1.strokes > 0 ? $1.strokes : 0) }
   }
 
   private var puttsTotal: Int {
-    scores.reduce(0) { $0 + ($1.strokes > 0 ? $1.putts : 0) }
+    scheduled.map { scores[$0] }.reduce(0) { $0 + ($1.strokes > 0 ? $1.putts : 0) }
   }
 
   var exportPayloadText: String {
     var lines = [
       "Yardage -> 18Birdies Past Round Companion",
       "Course: \(courseName) · Tees: \(teeSet.rawValue) · Format: \(roundLength.rawValue)",
-      "Date: \(Date().formatted(date: .abbreviated, time: .omitted)) · Played: \(playedCount)/\(scores.count) · Gross: \(playedCount > 0 ? "\(grossTotal)" : "—") · Putts: \(playedCount > 0 ? "\(puttsTotal)" : "—")",
+      "Date: \(date.formatted(date: .abbreviated, time: .omitted)) · Played: \(playedCount)/\(scheduled.count) · Gross: \(playedCount > 0 ? "\(grossTotal)" : "—") · Putts: \(playedCount > 0 ? "\(puttsTotal)" : "—")",
     ]
-    let frontRange = 0..<min(9, scores.count)
-    let frontText = frontRange.map { i in
-      let s = scores[i].strokes
-      return "H\(i + 1):\(s > 0 ? "\(s)(\(scores[i].putts)p)" : "—")"
-    }.joined(separator: " ")
-    lines.append("Front 9: " + frontText)
-    if scores.count > 9 {
-      let backRange = 9..<min(18, scores.count)
-      let backText = backRange.map { i in
-        let s = scores[i].strokes
-        return "H\(i + 1):\(s > 0 ? "\(s)(\(scores[i].putts)p)" : "—")"
+    for back in [false, true] {
+      let list = scheduled.filter { (numbers[$0] > 9) == back }
+      guard !list.isEmpty else { continue }
+      let text = list.map { i in
+        let s = scores[i]
+        let value = s.strokes > 0 ? "\(s.strokes)(\(s.putts)p)" : "—"
+        return "H\(numbers[i]):\(value)"
       }.joined(separator: " ")
-      lines.append("Back 9:  " + backText)
+      lines.append((back ? "Back 9  " : "Front 9  ") + text)
     }
     return lines.joined(separator: "\n")
   }
 
   var body: some View {
     BacklogSurfaceCard(
-      title: "Send to 18Birdies & round export",
+      title: "18Birdies scorecard",
       subtitle:
-        "Preserves Front/Back 9 numbering, separates unplayed holes from zero, and avoids retyping",
-      badge: accountConnected ? "18Birdies linked" : "Manual companion"
+        "Copy or share scores for manual entry.",
+      badge: "Manual"
     ) {
       HStack {
         VStack(alignment: .leading, spacing: 2) {
@@ -706,43 +706,17 @@ struct EighteenBirdiesTransferCard: View {
             .font(Theme.semiBold(17))
             .foregroundStyle(Theme.ink)
           Text(
-            "\(teeSet.rawValue) tees · Start Hole \(roundLength == .backNine ? 10 : 1) · \(playedCount)/\(scores.count) holes"
+            "\(teeSet.rawValue) tees · Start Hole \(numbers[scheduled[0]]) · \(playedCount)/\(scheduled.count) holes"
           )
           .font(Theme.regular(14, relativeTo: .caption))
           .foregroundStyle(Theme.muted)
         }
         Spacer()
-        Button(accountConnected ? "Disconnect" : "Connect") {
-          accountConnected.toggle()
-          transferStatusNote =
-            accountConnected
-            ? "Account staged locally. Direct 18Birdies write API remains unconfirmed; manual entry strip is ready."
-            : nil
-        }
-        .font(Theme.semiBold(14, relativeTo: .caption))
-        .foregroundStyle(Theme.ink)
-        .padding(.horizontal, 12)
-        .frame(minHeight: 44)
-        .background(
-          RoundedRectangle(cornerRadius: 8)
-            .strokeBorder(Theme.ink, lineWidth: 1.5)
-        )
-        .buttonStyle(.plain)
       }
-
-      nineGrid(title: "Front 9", indices: 0..<min(9, scores.count))
-      if scores.count > 9 {
-        nineGrid(title: "Back 9", indices: 9..<min(18, scores.count))
-      }
-
-      if let note = transferStatusNote {
-        Text(note)
-          .font(Theme.regular(13, relativeTo: .caption))
-          .foregroundStyle(Theme.green)
-          .padding(10)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .background(Theme.greenTint, in: RoundedRectangle(cornerRadius: 10))
-      }
+      let front = scheduled.filter { numbers[$0] <= 9 }
+      let back = scheduled.filter { numbers[$0] > 9 }
+      if !front.isEmpty { nineGrid(title: "Front 9", indices: front) }
+      if !back.isEmpty { nineGrid(title: "Back 9", indices: back) }
 
       HStack(spacing: 10) {
         SecondaryButton(title: copiedConfirmation ? "Copied grid" : "Copy grid") {
@@ -750,7 +724,7 @@ struct EighteenBirdiesTransferCard: View {
           copiedConfirmation = true
           Haptics.play(.shotSaved)
         }
-        .accessibilityIdentifier("copy18BirdiesButton")
+        .accessibilityIdentifier(copiedConfirmation ? "Copied grid" : "copy18BirdiesButton")
 
         ShareLink(item: exportPayloadText) {
           Text("Share round")
@@ -765,7 +739,7 @@ struct EighteenBirdiesTransferCard: View {
     }
   }
 
-  private func nineGrid(title: String, indices: Range<Int>) -> some View {
+  private func nineGrid(title: String, indices: [Int]) -> some View {
     let list = Array(indices)
     let subStrokes = list.reduce(0) { $0 + (scores[$1].strokes > 0 ? scores[$1].strokes : 0) }
     let subPlayed = list.contains { scores[$0].strokes > 0 }
@@ -786,7 +760,7 @@ struct EighteenBirdiesTransferCard: View {
           let s = scores[i].strokes
           let p = pars.indices.contains(i) ? pars[i] : 4
           VStack(spacing: 2) {
-            Text("\(i + 1)")
+            Text("\(numbers[i])")
               .font(Theme.regular(11, relativeTo: .caption2))
               .foregroundStyle(Theme.muted)
             Text(s > 0 ? "\(s)" : "—")

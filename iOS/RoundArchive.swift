@@ -101,6 +101,77 @@ struct SavedRound: Codable, Identifiable, Equatable {
   var migrated = false
   var greenCenters: [[Double]]?
   var pins: [Int: [Double]]?
+  var pickups: [Int: Date]?
+  var revisions: [SavedRound]?
+  var modifiedAt: Date?
+
+  var snapshot: SavedRound {
+    var single = self
+    single.revisions = nil
+    return single
+  }
+
+  var pickupNumbers: String {
+    (pickups ?? [:]).keys.sorted().map(String.init).joined(separator: ", ")
+  }
+  var unresolved: [LoggedShot] { shots.filter { $0.ballStatus == .provisional } }
+  var canFinish: Bool { pending.isEmpty && unresolved.isEmpty }
+  var relative: Int {
+    strokes - scores.indices.filter { scores[$0].strokes > 0 }.map { pars[$0] }.reduce(0, +)
+  }
+  func tracked(_ index: Int) -> HoleScore? {
+    let events = shots(on: holeNumbers[index])
+    guard !events.isEmpty else { return nil }
+    return HoleScore(
+      strokes: events.reduce(0) { $0 + 1 + $1.penaltyStrokes }, putts: events.filter(\.isPutt).count
+    )
+  }
+
+  struct Check: Identifiable {
+    let id: Int
+    let reason: String
+    let tracked: HoleScore?
+  }
+  var checks: [Check] {
+    scheduledIndices.compactMap { index in
+      let n = holeNumbers[index]
+      let score = scores[index]
+      let log = tracked(index)
+      var notes = [String]()
+      if pending.contains(where: { $0.holeNumber == n }) { notes.append("Shot awaiting review") }
+      if unresolved.contains(where: { $0.holeNumber == n }) { notes.append("Resolve provisional") }
+      if pickups?[n] != nil {
+        notes.append(score.strokes == 0 ? "Picked up · no score" : "Picked up · manual score")
+      } else if score.strokes == 0 {
+        notes.append(log == nil ? "Unplayed" : "Score missing")
+      } else if let log {
+        if log.strokes != score.strokes { notes.append("Strokes differ") }
+        if log.putts != score.putts { notes.append("Check putts") }
+      }
+      return notes.isEmpty
+        ? nil : Check(id: index, reason: notes.joined(separator: " · "), tracked: log)
+    }
+  }
+
+  // Match by printed number, never by position in a newer course file.
+  func aligned(to fresh: SavedRound) throws -> SavedRound {
+    guard Set(holeNumbers) == Set(fresh.holeNumbers), courseID == fresh.courseID else {
+      throw RoundFileError.layoutChanged
+    }
+    let order = fresh.holeNumbers.compactMap { holeNumbers.firstIndex(of: $0) }
+    guard order.map({ pars[$0] }) == fresh.pars,
+      Set(scheduledIndices.map { holeNumbers[$0] })
+        == Set(roundLength.activeIndices(for: order.count).map { fresh.holeNumbers[$0] }),
+      let current = order.firstIndex(of: currentIndex)
+    else { throw RoundFileError.layoutChanged }
+    var copy = self
+    copy.currentIndex = current
+    copy.scores = order.map { scores[$0] }
+    copy.holeNumbers = fresh.holeNumbers
+    copy.pars = fresh.pars
+    copy.greenCenters = greenCenters.map { centers in order.map { centers[$0] } }
+    return copy
+  }
 
   static func validPoint(_ pair: [Double]) -> Bool {
     pair.count == 2 && pair.allSatisfy(\.isFinite)
@@ -112,10 +183,12 @@ struct SavedRound: Codable, Identifiable, Equatable {
   var strokes: Int { scores.reduce(0) { $0 + $1.strokes } }
   var scheduledIndices: Range<Int> { roundLength.activeIndices(for: scores.count) }
   var isComplete: Bool { scheduledIndices.allSatisfy { scores[$0].strokes > 0 } }
-  var hasContent: Bool { playedCount > 0 || !shots.isEmpty || !pending.isEmpty }
+  var hasContent: Bool {
+    playedCount > 0 || pickups?.isEmpty == false || !shots.isEmpty || !pending.isEmpty
+  }
 
   func shots(on hole: Int) -> [LoggedShot] {
-    shots.filter { $0.holeNumber == hole }.sorted {
+    shots.filter { $0.holeNumber == hole && $0.counts }.sorted {
       $0.timestamp == $1.timestamp
         ? $0.id.uuidString < $1.id.uuidString : $0.timestamp < $1.timestamp
     }
@@ -125,23 +198,56 @@ struct SavedRound: Codable, Identifiable, Equatable {
     let ordered = shots(on: shot.holeNumber)
     guard let index = ordered.firstIndex(where: { $0.id == shot.id }) else { return nil }
     if let marked = ordered[index].markedDistance { return marked }
-    guard index + 1 < ordered.count else { return nil }
+    guard index + 1 < ordered.count, ordered[index + 1].afterDrop != true,
+      ordered[index + 1].ballStatus != .used
+    else { return nil }
     return ordered[index].distance(to: ordered[index + 1])
   }
 
   func suggestion(for index: Int) -> HoleScore {
     let score = scores[index]
     guard score.strokes == 0 else { return score }
-    let events = shots(on: holeNumbers[index])
-    guard !events.isEmpty else {
-      return HoleScore(strokes: pars[index], putts: min(2, pars[index]))
-    }
-    let strokes = events.reduce(0) { $0 + 1 + $1.penaltyStrokes }
-    return HoleScore(strokes: strokes, putts: events.filter(\.isPutt).count)
+    return tracked(index) ?? HoleScore(strokes: pars[index], putts: min(2, pars[index]))
   }
 
-  fileprivate func validate() throws {
-    guard !courseID.isEmpty, scores.indices.contains(currentIndex),
+  func validate() throws {
+    func validFix(_ lat: Double?, _ lon: Double?, _ accuracy: Double?) -> Bool {
+      if let accuracy, !(0...100000).contains(accuracy) { return false }
+      guard let lat, let lon else { return lat == nil && lon == nil }
+      return Self.validPoint([lat, lon])
+    }
+    func plausible(_ date: Date?) -> Bool {
+      guard let date else { return true }
+      return (0...4_102_444_800).contains(date.timeIntervalSince1970)
+    }
+    let scheduled = Set(
+      scheduledIndices.compactMap { holeNumbers.indices.contains($0) ? holeNumbers[$0] : nil })
+    guard plausible(startedAt), plausible(finishedAt), plausible(modifiedAt),
+      shots.allSatisfy({
+        plausible($0.timestamp) && plausible($0.fixTimestamp) && plausible($0.endpoint?.timestamp)
+      }),
+      pending.allSatisfy({ plausible($0.detectedAt) && plausible($0.fixTimestamp) }),
+      !courseID.isEmpty, !courseName.isEmpty, (1...18).contains(scores.count),
+      scheduledIndices.contains(currentIndex), holeNumbers.allSatisfy({ (1...18).contains($0) }),
+      pars.allSatisfy({ (1...9).contains($0) }),
+      scores.enumerated().allSatisfy({ i, h in
+        (0...99).contains(h.strokes) && (0...max(2, h.strokes)).contains(h.putts)
+          && (h.strokes == 0 || (h.putts <= h.strokes && scheduledIndices.contains(i)))
+      }),
+      pickups?.keys.allSatisfy(scheduled.contains) ?? true,
+      shots.count <= 5000, pending.count <= 5000,
+      shots.allSatisfy({ shot in
+        scheduled.contains(shot.holeNumber) && !shot.club.isEmpty
+          && (0...99).contains(shot.penalties ?? 0) && validFix(shot.lat, shot.lon, shot.accuracy)
+          && (shot.endpoint.map {
+            validFix($0.lat, $0.lon, $0.accuracy) && $0.timestamp >= shot.timestamp
+          } ?? true)
+      }),
+      pending.allSatisfy({
+        scheduled.contains($0.holeNumber) && validFix($0.lat, $0.lon, $0.accuracy)
+      }),
+      Set(shots.map(\.id)).isDisjoint(with: pending.map(\.id)),
+      finishedAt == nil || canFinish,
       scores.count == holeNumbers.count, pars.count == scores.count,
       greenCenters.map({ $0.count == scores.count && $0.allSatisfy(Self.validPoint) }) ?? true,
       pins?.allSatisfy({ holeNumbers.contains($0.key) && Self.validPoint($0.value) }) ?? true,
@@ -151,19 +257,28 @@ struct SavedRound: Codable, Identifiable, Equatable {
       shots.allSatisfy({ holeNumbers.contains($0.holeNumber) }),
       pending.allSatisfy({ holeNumbers.contains($0.holeNumber) })
     else { throw RoundFileError.invalidRound }
+    for version in revisions ?? [] {
+      guard version.id == id, version.courseID == courseID, version.revisions == nil else {
+        throw RoundFileError.invalidRound
+      }
+      try version.validate()
+    }
   }
 }
 
 enum RoundFileError: LocalizedError {
-  case invalidRound, unsupportedVersion, layoutChanged
+  case invalidRound, unsupportedVersion, layoutChanged, stale, occupied, unavailable
   var errorDescription: String? {
     switch self {
+    case .stale: return "The saved rounds changed. Review the backup again."
+    case .occupied: return "Finish or discard the open round at this course first."
+    case .unavailable: return "The archive is unavailable. Your files were left in place."
     case .invalidRound:
       return "This round contains inconsistent data. Its original records are preserved."
     case .unsupportedVersion:
       return "This round uses a different data version. Update Yardage to read it."
     case .layoutChanged:
-      return "Hole numbering changed on this course. The saved round is preserved."
+      return "The layout or par changed on this course. The saved round is preserved."
     }
   }
 }
@@ -175,8 +290,20 @@ struct RoundBackup: Codable {
 
 // A single small atomic replacement commits a candidate's removal and its
 // confirmed shot together. No partial score/shot state or shared course keys.
-struct RoundArchive {
+final class RoundArchive {
   let directory: URL
+  private var loadedIndex: [UUID: UUID]?
+  private let writeIndex: (Data, URL) throws -> Void
+  init(
+    directory: URL,
+    writeIndex: @escaping (Data, URL) throws -> Void = { data, destination in
+      try data.write(
+        to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+  ) {
+    self.directory = directory
+    self.writeIndex = writeIndex
+  }
   static var standardDirectory: URL {
     let base = URL.applicationSupportDirectory
     #if targetEnvironment(simulator)
@@ -192,41 +319,139 @@ struct RoundArchive {
     return base.appending(path: "Rounds")
   }
 
-  private func url(_ id: UUID) -> URL {
-    directory.appendingPathComponent(id.uuidString).appendingPathExtension("json")
+  // Immutable round files + one atomically replaced index give a multi-round
+  // restore one commit point. Live GPS edits only rewrite the affected round.
+  private struct Index: Codable {
+    let version: Int
+    let files: [UUID: UUID]
+  }
+  private var index: URL { directory.appending(path: "library.index") }
+  private func url(_ token: UUID) -> URL {
+    directory.appending(path: token.uuidString + ".record")
+  }
+  private let files = FileManager.default
+  private func tokens() throws -> [UUID: UUID]? {
+    guard files.fileExists(atPath: index.path) else { return nil }
+    let list = try JSONDecoder().decode(Index.self, from: Data(contentsOf: index))
+    guard list.version == 1 else { throw RoundFileError.unsupportedVersion }
+    return list.files
+  }
+  private func legacyURLs() throws -> [URL] {
+    try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+      .filter { $0.pathExtension == "json" }
+  }
+  static func validateAll(_ records: [SavedRound]) throws {
+    guard Set(records.map(\.id)).count == records.count else { throw RoundFileError.invalidRound }
+    let open = records.filter { $0.finishedAt == nil }
+    guard Set(open.map(\.courseID)).count == open.count else { throw RoundFileError.occupied }
+    for r in records { try r.validate() }
   }
 
   func load() throws -> [SavedRound] {
-    let files = FileManager.default
     guard files.fileExists(atPath: directory.path) else { return [] }
     var records = [SavedRound]()
-    for path in try files.contentsOfDirectory(
-      at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
-    where path.pathExtension == "json" {
-      let stored = try JSONDecoder().decode(RoundBackup.self, from: Data(contentsOf: path))
-      guard stored.version == 1 else { throw RoundFileError.unsupportedVersion }
-      guard stored.rounds.count == 1, let record = stored.rounds.first,
-        url(record.id).lastPathComponent == path.lastPathComponent
-      else { throw RoundFileError.invalidRound }
-      try record.validate()
-      records.append(record)
+    loadedIndex = try tokens()
+    if let keys = loadedIndex {
+      for (id, token) in keys {
+        let record = try JSONDecoder().decode(SavedRound.self, from: Data(contentsOf: url(token)))
+        guard record.id == id else { throw RoundFileError.invalidRound }
+        records.append(record)
+      }
+    } else {
+      if try files.contentsOfDirectory(atPath: directory.path).contains(where: {
+        $0.hasSuffix(".record")
+      }) {
+        throw RoundFileError.unavailable
+      }
+      for path in try legacyURLs() {
+        let stored = try JSONDecoder().decode(RoundBackup.self, from: Data(contentsOf: path))
+        guard stored.version == 1 else { throw RoundFileError.unsupportedVersion }
+        guard stored.rounds.count == 1, let record = stored.rounds.first,
+          record.id.uuidString == path.deletingPathExtension().lastPathComponent
+        else { throw RoundFileError.invalidRound }
+        records.append(record)
+      }
     }
+    try Self.validateAll(records)
     return records.sorted { $0.startedAt > $1.startedAt }
   }
 
-  func save(_ round: SavedRound) throws {
-    try round.validate()
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let data = try JSONEncoder().encode(RoundBackup(version: 1, rounds: [round]))
-    try data.write(
-      to: url(round.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+  func replace(_ records: [SavedRound], previous: [SavedRound]) throws {
+    try files.createDirectory(at: directory, withIntermediateDirectories: true)
+    let previousIndex = try tokens()
+    let old = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
+    guard previousIndex == loadedIndex, previousIndex.map({ Set($0.keys) == Set(old.keys) }) ?? true
+    else { throw RoundFileError.stale }
+    let legacy = previousIndex == nil ? try legacyURLs() : []
+    try publish(records, previous: old, previousIndex: previousIndex, legacy: legacy)
+  }
+
+  private func publish(
+    _ records: [SavedRound], previous old: [UUID: SavedRound],
+    previousIndex: [UUID: UUID]?, legacy: [URL]
+  ) throws {
+    let encoder = JSONEncoder()
+    var keys = [UUID: UUID]()
+    var staged = [URL]()
+    do {
+      for r in records {
+        if let key = previousIndex?[r.id], old[r.id] == r {
+          keys[r.id] = key
+          continue
+        }
+        try r.validate()
+        let token = UUID()
+        keys[r.id] = token
+        let path = url(token)
+        try encoder.encode(r).write(
+          to: path, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        staged.append(path)
+      }
+      try writeIndex(encoder.encode(Index(version: 1, files: keys)), index)
+      loadedIndex = keys
+    } catch {
+      for path in staged { try? files.removeItem(at: path) }
+      throw error
+    }
+    for (id, key) in previousIndex ?? [:] where keys[id] != key {
+      try? files.removeItem(at: url(key))
+    }
+    for path in legacy { try? files.removeItem(at: path) }
+  }
+
+  // A broken index cannot be trusted to identify current vs superseded files.
+  // Keep the entire directory, including orphaned records, before any repair.
+  func recover(from records: [SavedRound]) throws {
+    guard !records.isEmpty else { throw RoundFileError.invalidRound }
+    try Self.validateAll(records)
+    let preservation = directory.deletingLastPathComponent().appending(
+      path: "Unrecovered-" + directory.lastPathComponent + "-" + UUID().uuidString)
+    try files.copyItem(at: directory, to: preservation)
+    // Do not modify or remove any existing file. New names plus one index
+    // replacement commit the recovery, even when the prior index cannot decode.
+    try publish(records, previous: [:], previousIndex: nil, legacy: [])
   }
 
   func backup(_ rounds: [SavedRound]) throws -> Data {
+    try Self.validateAll(rounds)
     let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    encoder.dateEncodingStrategy = .iso8601
-    return try encoder.encode(RoundBackup(version: 1, rounds: rounds))
+    encoder.outputFormatting = [.sortedKeys]
+    // Version 2 keeps fractional seconds for event order and idempotent restore.
+    return try encoder.encode(RoundBackup(version: 2, rounds: rounds))
+  }
+
+  static func decodeBackup(_ data: Data) throws -> [SavedRound] {
+    struct Header: Decodable { let version: Int }
+    guard data.count <= 64 * 1024 * 1024 else { throw RoundFileError.invalidRound }
+    let decoder = JSONDecoder()
+    switch try decoder.decode(Header.self, from: data).version {
+    case 1: decoder.dateDecodingStrategy = .iso8601
+    case 2: break
+    default: throw RoundFileError.unsupportedVersion
+    }
+    let rounds = try decoder.decode(RoundBackup.self, from: data).rounds
+    try validateAll(rounds)
+    return rounds
   }
 
   // Import once on the first visit to this course. The caller checks that
@@ -248,7 +473,6 @@ struct RoundArchive {
     if let data = defaults.data(forKey: "pending." + id) {
       result.pending = try decoder.decode([PendingShot].self, from: data)
     }
-    try result.validate()
     guard result.hasContent else { return nil }
     let times = result.shots.map(\.timestamp) + result.pending.map(\.detectedAt)
     result.startedAt = times.min() ?? Date()
@@ -273,6 +497,68 @@ struct RoundArchive {
     if defaults.object(forKey: last) != nil, result.scheduledIndices.contains(index) {
       result.currentIndex = index
     }
+    try result.validate()
     return result
+  }
+}
+
+struct RestorePlan: Identifiable {
+  let id = UUID()
+  enum Status: String {
+    case add = "New round"
+    case duplicate = "Already saved"
+    case conflict = "Different version"
+    case blocked = "Open round or course conflict"
+  }
+  struct Entry: Identifiable {
+    let incoming: SavedRound
+    let existing: SavedRound?
+    let status: Status
+    var id: UUID { incoming.id }
+  }
+  let recovery: Bool
+  let previous: [SavedRound]
+  let entries: [Entry]
+  init(_ data: Data, current: [SavedRound], recovery: Bool = false) throws {
+    self.recovery = recovery
+    previous = current
+    let saved = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+    entries = try RoundArchive.decodeBackup(data).map { r in
+      let old = saved[r.id]
+      let busy =
+        r.finishedAt == nil
+        && current.contains {
+          $0.finishedAt == nil && $0.courseID == r.courseID && $0.id != r.id
+        }
+      let status: Status
+      if busy || (old != nil && old?.courseID != r.courseID) {
+        status = .blocked
+      } else if old == nil {
+        status = .add
+      } else if old == r {
+        status = .duplicate
+      } else {
+        status = .conflict
+      }
+      return Entry(incoming: r, existing: old, status: status)
+    }
+  }
+  func merged(replacing: Set<UUID>) throws -> [SavedRound] {
+    var result = previous
+    for entry in entries {
+      var record = entry.incoming
+      if entry.status == .add { result.append(record) }
+      if entry.status == .conflict, replacing.contains(entry.id), let old = entry.existing {
+        var versions = old.revisions ?? []
+        for v in record.revisions ?? [] where !versions.contains(v) { versions.append(v) }
+        versions.append(old.snapshot)
+        record.revisions = versions
+        record.modifiedAt = Date()
+        result.removeAll { $0.id == entry.id }
+        result.append(record)
+      }
+    }
+    try RoundArchive.validateAll(result)
+    return result.sorted { $0.startedAt > $1.startedAt }
   }
 }

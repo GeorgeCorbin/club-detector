@@ -9,7 +9,7 @@ extension SavedRound {
       let score = scores[i]
       let number = holeNumbers[i]
       let events = shots(on: number)
-      guard score.strokes > 0 || !events.isEmpty else { continue }
+      guard score.strokes > 0 || !events.isEmpty || pickups?[number] != nil else { continue }
       var played = [PlayShot]()
       for (index, event) in events.enumerated() {
         let yards = distance(for: event).map { $0 / 0.9144 }
@@ -34,7 +34,8 @@ extension SavedRound {
           number: number, par: pars[i], score: score.strokes,
           putts: score.strokes > 0 ? score.putts : 0,
           gir: score.greenInRegulation, fairway: pars[i] > 3 ? score.fairwayHit : nil,
-          upDown: score.upAndDown, pin: pins?[number], green: greenCenters?[i], shots: played))
+          upDown: score.upAndDown, pin: pickups?[number] == nil ? pins?[number] : nil,
+          green: greenCenters?[i], shots: played))
     }
     return PlayRound(
       id: "local-" + id.uuidString, courseID: "local-" + courseID, course: courseName,

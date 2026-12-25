@@ -31,7 +31,44 @@ make test HISTORY="/private/location/history.yardage"
 
 Use **My game → … → Import Arccos snapshot** and review the count. An import replaces the imported snapshot. It does not append another copy or replace Yardage rounds. Keep the original exports for the full audit trail. This snapshot is a selected analytics dataset. Repeated original rows are not merged into the distinct dashboard events. IDs, scores, coordinates, club references and player windows are checked. Missing endpoints do not inherit invalid remaining-distance sentinels.
 
-**Export Yardage rounds** creates a separate private JSON backup with scores, pins, shots, review state and locations. Keep it private. There is no restore screen yet. **Scorecard for manual entry** in a finished round shares only course, date, available tee, scored holes, par, putts and totals. No third-party account is written.
+## Save, restore and correct rounds
+
+**My game → … → Export Yardage rounds** saves a private JSON backup with scores, pins, locations, shots, pending reviews and earlier card versions. Keep a copy outside the app. Sensor registrations and imported Arccos data are separate.
+
+**My game → … → Restore Yardage rounds** previews a backup before it changes anything. Current backups preserve event timestamps at full precision. Older version 1 exports with whole-second dates are supported. Files over 64 MiB, invalid coordinates, duplicate round IDs, inconsistent hole lists and unsupported versions are rejected.
+
+| Preview | What happens when you confirm |
+| --- | --- |
+| New round | The round is added. |
+| Already saved | The matching record is skipped. |
+| Different version | The phone copy stays unless you select replacement. Replacement saves the previous card as a revision. |
+| Open round or course conflict | The import skips that record. Resolve the existing open round and preview again. |
+
+A stale preview cannot replace newer edits. Yardage saves changed records to new files and switches the library index in one atomic write. A failed write leaves the previous index in place. If the library cannot load, recovery from a validated backup requires confirmation. Yardage keeps a private copy of the unreadable folder in Application Support and opens a new library containing only the backup. Files missing from that backup need separate recovery. There is no automatic cloud sync.
+
+In **My game → Rounds**, open a finished Yardage card and scroll to **Manage round** to reopen it or a prior revision. Return to the start screen and resume to make corrections. The last card remains in revision history. Only finished rounds appear in stats. Finish or discard any other open round at that course first. Deleting or discarding a round removes its history from the active library. A layout reorder preserves printed hole numbers. A changed par, hole set or scheduled nine blocks resumption for review.
+
+## Check the scorecard
+
+- In the club picker, use **Type & lie** to mark a shot after a drop or declare a provisional. Mark the first shot after a drop to prevent measuring the previous ball to the drop site. Enter penalties separately.
+- Resolve provisional balls as counted or abandoned. An abandoned ball stays in shot history and contributes no strokes, putts or club distances. Undo is available in Round summary.
+- In **Round summary**, mark a pickup without assigning an automatic score. Picked-up holes cannot produce a personal shot comparison.
+- **End round** brings up a review for missing scores, pickups and discrepancies between a card and its logged shots. Accept the logged totals or edit a score. You can keep a manual score even without a shot log. Blank holes stay blank. Resolve pending shots and provisionals first.
+- **18Birdies scorecard** in the summary or a finished Yardage round gives you a grid for manual entry. Copy or share the score-only text. The feature never signs in or posts to another account.
+
+## Checking the personal model
+
+Open **My game → Player → Personal model**. The check needs ten test rounds and earlier eligible data on a different date. It uses the full import independent of dashboard filters. Fit on earlier eligible rounds, hold out the most recent ten, and include any additional rounds on the same UTC date as the first test round. No held-out outcomes or provider SG enter the fitted curves. For each shot, predict strokes remaining before that shot, including penalties, and compare against actual strokes to finish. Each supported shot has equal weight.
+
+The report compares mean absolute error on the same positions with two simpler estimates. One uses the training mean for the lie. The other uses lie and fixed distance bands with at least 12 samples, falling back to lie alone when sparse. Boundaries in yards are 1, 3, 6, 10 and 20 on greens and 25, 50, 100, 150, 200, 300 and 400 elsewhere. Positive bias means the prediction was high. A separate comparison pairs personal gains with provider SG on valid transitions. Their benchmarks differ. High correlation does not establish agreement or prove club-selection accuracy.
+
+Run the performance tests with your converted snapshot to repeat the check and an expanding-window test.
+
+~~~sh
+make performance HISTORY="/private/location/history.yardage"
+~~~
+
+The second test only uses rounds before the holdout. It starts after at least ten training rounds and refits before each subsequent UTC day. Normal play uses all eligible imported history.
 
 ## Live play and limits
 
@@ -39,4 +76,4 @@ Choose **Save & exit** in Round summary to resume from the last hole. Resolve an
 
 In the expanded map, tap or drag a target and open **Shot plan** at the bottom. Bunker and water entry and exit are straight-line estimates where geometry is available. A stream centerline has no known width. A layup reserves a margin for GPS uncertainty. Total includes roll, so a club recommendation cannot certify a carry. Mapped tee lengths and hazard geometry still need field verification.
 
-Backend work still awaiting fuller UI includes model calibration and uncertainty, equipment identity across local replacements, linked course versions, restoring native backups and revising finished cards. Satellite basemaps, live wind adjustments, provider sync and direct 18Birdies posting are outside this build.
+Further work includes model calibration, equipment identity across local replacements and linked course versions. Satellite basemaps, live wind adjustments, provider sync and direct 18Birdies posting are outside this build.

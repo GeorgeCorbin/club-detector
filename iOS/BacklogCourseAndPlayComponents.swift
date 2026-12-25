@@ -98,7 +98,9 @@ struct ActiveRoundResumeCard: View {
   let holesScored: Int
   let totalHoles: Int
   let onResume: () -> Void
-  let onFinish: () -> Void
+  var onFinish: (() -> Void)? = nil
+  var pendingCount: Int = 0
+  var useStickyResume = false
   let onDiscard: () -> Void
 
   @State private var confirmingDiscard = false
@@ -120,37 +122,50 @@ struct ActiveRoundResumeCard: View {
             .font(Theme.regular(14, relativeTo: .caption))
             .foregroundStyle(Theme.muted)
           HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("\(grossStrokes)")
+            Text(holesScored == 0 ? "—" : "\(grossStrokes)")
               .font(Theme.condensedScaled(44, relativeTo: .largeTitle))
               .monospacedDigit()
               .foregroundStyle(Theme.ink)
-            Text("(\(relationText))")
+            Text(holesScored == 0 ? "" : "(\(relationText))")
               .font(Theme.condensedScaled(28, relativeTo: .title2))
               .foregroundStyle(relationToPar < 0 ? Theme.green : Theme.muted)
           }
         }
         Spacer()
         VStack(alignment: .trailing, spacing: 2) {
-          Text("Listening")
+          Text("Pending shots")
             .font(Theme.regular(14, relativeTo: .caption))
             .foregroundStyle(Theme.muted)
-          Text("Ready on Hole \(currentHole)")
+          Text("\(pendingCount) to review")
             .font(Theme.semiBold(15, relativeTo: .subheadline))
             .foregroundStyle(Theme.green)
         }
       }
 
-      PrimaryButton(title: "Resume Hole \(currentHole)", action: onResume)
-
-      HStack(spacing: 10) {
-        SecondaryButton(title: "Finish round", action: onFinish)
-        SecondaryButton(title: "Discard", roleColor: Theme.flag) {
-          confirmingDiscard = true
+      if let onFinish {
+        PrimaryButton(title: "Resume Hole \(currentHole)", action: onResume)
+        HStack(spacing: 10) {
+          SecondaryButton(title: "Finish round", action: onFinish)
+          SecondaryButton(title: "Discard", roleColor: Theme.flag) { confirmingDiscard = true }
+        }
+      } else {
+        HStack {
+          if !useStickyResume {
+            PrimaryButton(title: "Resume Hole \(currentHole)", action: onResume)
+          } else {
+            Text("Ready to resume").font(Theme.semiBold(15)).foregroundStyle(Theme.green)
+            Spacer()
+          }
+          Menu {
+            Button("Discard round", role: .destructive) { confirmingDiscard = true }
+          } label: {
+            Image(systemName: "ellipsis.circle").font(.title2).frame(width: 48, height: 48)
+          }.accessibilityLabel("Round options")
         }
       }
     }
     .confirmationDialog(
-      "Discard in-progress round at \(courseName)?",
+      "Permanently discard the round at \(courseName) and all its revisions?",
       isPresented: $confirmingDiscard,
       titleVisibility: .visible
     ) {
@@ -845,11 +860,6 @@ struct RelativeScoreQuickCard: View {
   @State private var girHit: Bool = true
   @State private var activePlayer: String = "George"
 
-  private let options: [(label: String, delta: Int)] = [
-    ("Eagle", -2), ("Birdie", -1), ("Par", 0),
-    ("Bogey", 1), ("Double", 2), ("+3", 3),
-  ]
-
   var body: some View {
     BacklogSurfaceCard(
       title: "Quick relative-to-par & hole stats",
@@ -881,41 +891,7 @@ struct RelativeScoreQuickCard: View {
         }
       }
 
-      LazyVGrid(
-        columns: [
-          GridItem(.flexible(), spacing: 8),
-          GridItem(.flexible(), spacing: 8),
-          GridItem(.flexible(), spacing: 8),
-        ],
-        spacing: 8
-      ) {
-        ForEach(options, id: \.delta) { opt in
-          let selected = delta == opt.delta
-          Button {
-            delta = opt.delta
-          } label: {
-            VStack(spacing: 2) {
-              Text("\(holePar + opt.delta)")
-                .font(Theme.condensedScaled(28, relativeTo: .title2))
-              Text(opt.label)
-                .font(Theme.regular(13, relativeTo: .caption))
-                .foregroundStyle(selected ? Theme.paper.opacity(0.85) : Theme.muted)
-            }
-            .foregroundStyle(selected ? Theme.paper : Theme.ink)
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .background(
-              selected ? Theme.ink : Theme.paper,
-              in: RoundedRectangle(cornerRadius: 10)
-            )
-            .overlay(
-              RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Theme.ink, lineWidth: selected ? 0 : 1.5)
-            )
-          }
-          .buttonStyle(.plain)
-        }
-      }
-
+      QuickScoreGrid(holePar: holePar, delta: $delta)
       HStack(spacing: 10) {
         YardageSegmentedControl(
           label: "Tee shot fairway",
@@ -942,5 +918,53 @@ struct RelativeScoreQuickCard: View {
         .buttonStyle(.plain)
       }
     }
+  }
+}
+
+struct QuickScoreGrid: View {
+  let holePar: Int
+  @Binding var delta: Int
+  private let options: [(label: String, delta: Int)] = [
+    ("Eagle", -2), ("Birdie", -1), ("Par", 0),
+    ("Bogey", 1), ("Double", 2), ("+3", 3),
+  ]
+
+  var body: some View {
+    LazyVGrid(
+      columns: [
+        GridItem(.flexible(), spacing: 8),
+        GridItem(.flexible(), spacing: 8),
+        GridItem(.flexible(), spacing: 8),
+      ],
+      spacing: 8
+    ) {
+      ForEach(options, id: \.delta) { opt in
+        let selected = delta == opt.delta
+        Button {
+          delta = opt.delta
+        } label: {
+          VStack(spacing: 2) {
+            Text("\(holePar + opt.delta)")
+              .font(Theme.condensedScaled(28, relativeTo: .title2))
+            Text(opt.label)
+              .font(Theme.regular(13, relativeTo: .caption))
+              .foregroundStyle(selected ? Theme.paper.opacity(0.85) : Theme.muted)
+          }
+          .foregroundStyle(selected ? Theme.paper : Theme.ink)
+          .frame(maxWidth: .infinity, minHeight: 58)
+          .background(
+            selected ? Theme.ink : Theme.paper,
+            in: RoundedRectangle(cornerRadius: 10)
+          )
+          .overlay(
+            RoundedRectangle(cornerRadius: 10)
+              .strokeBorder(Theme.ink, lineWidth: selected ? 0 : 1.5)
+          )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("quickScore.\(opt.delta)")
+      }
+    }
+
   }
 }

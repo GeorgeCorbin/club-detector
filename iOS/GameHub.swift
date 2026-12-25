@@ -75,6 +75,8 @@ struct GameHub: View {
   @State private var season = 0
   @State private var importFile = false
   @State private var exportFile = false
+  @State private var restoring = false
+  @State private var plan: RestorePlan?
   @State private var backup: HistoryDocument?
   @State private var remove = false
   @State private var error = ""
@@ -132,6 +134,24 @@ struct GameHub: View {
               } else {
                 PlayerPanel(report: report, meters: store.meters)
               }
+              if let result = library.validation {
+                NavigationLink {
+                  ModelReport(check: result)
+                } label: {
+                  BacklogSurfaceCard(
+                    title: "Personal model",
+                    subtitle: "Tested on \(result.testCount) later Arccos rounds"
+                  ) {
+                    HStack {
+                      GameNumber("Avg. error", strokeText(result.overall.mae, digits: 2))
+                      GameNumber("Positions", "\(result.overall.predicted) / \(result.testShots)")
+                      Image(systemName: "chevron.right")
+                    }
+                    Text("Strokes remaining · See error by lie").font(Theme.regular(14))
+                      .foregroundStyle(Theme.muted)
+                  }
+                }.buttonStyle(.plain).accessibilityIdentifier("modelCheck")
+              }
               dataPanel
             case 1:
               historyList
@@ -172,7 +192,14 @@ struct GameHub: View {
           ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } }
           ToolbarItem(placement: .topBarTrailing) {
             Menu {
-              Button("Import Arccos snapshot") { importFile = true }
+              Button("Import Arccos snapshot") {
+                restoring = false
+                importFile = true
+              }
+              Button("Restore Yardage rounds") {
+                restoring = true
+                importFile = true
+              }
               Button("Export Yardage rounds") { exportRounds() }
               if !library.history.rounds.isEmpty {
                 Button("Remove Arccos history", role: .destructive) { remove = true }
@@ -186,8 +213,24 @@ struct GameHub: View {
           isPresented: $importFile, allowedContentTypes: [.data], allowsMultipleSelection: false
         ) { result in
           do {
-            if let url = try result.get().first { Task { await library.load(from: url) } }
+            if let url = try result.get().first {
+              if restoring {
+                let access = url.startAccessingSecurityScopedResource()
+                defer { if access { url.stopAccessingSecurityScopedResource() } }
+                let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                guard size <= 64 * 1024 * 1024 else { throw RoundFileError.invalidRound }
+                plan = try store.restorePlan(Data(contentsOf: url, options: .mappedIfSafe))
+              } else {
+                Task { await library.load(from: url) }
+              }
+            }
           } catch { self.error = error.localizedDescription }
+        }
+        .sheet(item: $plan) { preview in
+          RestoreSheet(plan: preview, store: store) {
+            scope = 2
+            tab = 1
+          }
         }
         .fileExporter(
           isPresented: $exportFile, document: backup, contentType: .json,
@@ -247,7 +290,10 @@ struct GameHub: View {
         "Imported rounds stay separate from live scorecards. Player stats exclude flagged rounds and unscored holes."
       ).foregroundStyle(Theme.muted)
       if library.history.rounds.isEmpty {
-        SecondaryButton(title: "Import Arccos snapshot") { importFile = true }
+        SecondaryButton(title: "Import Arccos snapshot") {
+          restoring = false
+          importFile = true
+        }
       }
       if !store.rounds.isEmpty {
         SecondaryButton(title: "Export Yardage rounds") { exportRounds() }
@@ -332,5 +378,78 @@ struct CoursePanel: View {
       }
       ForEach(item.rounds) { round in RoundLink(round: round, store: store) }
     }.navigationTitle("Course history")
+  }
+}
+
+private struct RestoreSheet: View {
+  let plan: RestorePlan
+  @ObservedObject var store: RoundStore
+  let restored: () -> Void
+  @Environment(\.dismiss) var dismiss
+  @State private var replacing = Set<UUID>()
+  @State private var error: String?
+  @State private var confirm = false
+  private var added: Int { plan.entries.filter { $0.status == .add }.count }
+  var body: some View {
+    NavigationStack {
+      List {
+        if plan.recovery {
+          Text(
+            "The saved archive is unreadable. Yardage will keep a private copy for recovery and start a new library using only this backup. Rounds missing from the backup will remain unavailable."
+          ).foregroundStyle(Theme.flag)
+        }
+        Text(
+          "Add \(added) new rounds and replace \(replacing.count). Different versions stay on this phone unless you select a replacement. Replaced cards are saved in revision history. Arccos history is unchanged."
+        )
+        ForEach(plan.entries) { item in
+          VStack(alignment: .leading, spacing: 7) {
+            Text(item.incoming.courseName).font(Theme.semiBold(18))
+            Text(item.status.rawValue).foregroundStyle(
+              item.status == .add ? Theme.green : Theme.muted)
+            Text("Backup · " + detail(item.incoming))
+            if item.status == .conflict, let old = item.existing {
+              Text("On phone · " + detail(old))
+              Toggle(
+                "Replace with backup",
+                isOn: Binding(
+                  get: { replacing.contains(item.id) },
+                  set: { value in
+                    if value { replacing.insert(item.id) } else { replacing.remove(item.id) }
+                  }))
+            }
+            if item.status == .blocked {
+              Text("Skipped. Resolve the course conflict first.").foregroundStyle(Theme.flag)
+            }
+          }.font(Theme.regular(15))
+        }
+        if let error { Text(error).foregroundStyle(Theme.flag) }
+      }.navigationTitle("Restore rounds").navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        .safeAreaInset(edge: .bottom) {
+          PrimaryButton(
+            title: "Restore \(added + replacing.count) rounds",
+            disabled: added + replacing.count == 0
+          ) { confirm = true }
+          .padding().background(Theme.paper)
+        }
+        .confirmationDialog(
+          "Add \(added) and replace \(replacing.count) rounds?", isPresented: $confirm,
+          titleVisibility: .visible
+        ) {
+          Button(plan.recovery ? "Start new library from backup" : "Restore") {
+            do {
+              try store.restore(plan, replacing: replacing)
+              restored()
+              dismiss()
+            } catch { self.error = error.localizedDescription }
+          }
+        }
+    }.tint(Theme.green)
+  }
+  func detail(_ r: SavedRound) -> String {
+    let when = (r.modifiedAt ?? r.finishedAt ?? r.startedAt).formatted(
+      date: .abbreviated, time: .shortened)
+    return "\(when) · \(r.strokes) strokes · \(r.shots.count) shots · "
+      + (r.finishedAt == nil ? "Open" : "Finished")
   }
 }

@@ -4,6 +4,10 @@ Companion component specification to the [Yardage UI design spec](ui-design-spec
 
 All components use the existing outdoor design tokens in [`iOS/Theme.swift`](../iOS/Theme.swift) (`Paper #FBFCF8`, `Ink #10261C`, `Muted #4A5C52`, `Line #D5DED6`, `Green #1F5C3A`, `Flag #B03A0B`, `Green tint #EBF3EE`, `Flag tint #FBF1EC`, plus **Barlow** and **Barlow Condensed**) and can be inspected interactively on device via **Start round → Backlog UI components** or **Round summary → Backlog UI components** (or in Simulator with `-showComponentGallery`).
 
+## Live screens and previews
+
+The gallery uses sample data. The resume card, quick scoring grid, score review cards and manual 18Birdies scorecard now use real Yardage rounds outside the gallery. The transfer sheet shows the saved date and actual hole numbers. It has no account-linking control. Other gallery cards remain interactive previews. The [history guide](player-history.md) describes live behavior.
+
 ## Shared container and navigation chrome
 
 - **`BacklogSurfaceCard`** ([`iOS/BacklogCourseAndPlayComponents.swift`](../iOS/BacklogCourseAndPlayComponents.swift)) — Sun-readable card surface (`Paper` fill, `1.5` pt `Line` border, radius `14`, `16` pt padding) with `18` pt `Barlow 600` title, `14` pt `Muted` subtitle, and an optional semantic status pill (`Green` on `Green tint` or `Flag` on `Flag tint`, always written in words as well as colour).
@@ -44,7 +48,7 @@ Implemented in [`iOS/BacklogClubAndReviewComponents.swift`](../iOS/BacklogClubAn
 - **`DispersionAndReplayCard`** — 2D green-centered lateral/depth dispersion plot with concentric 10/20-yard rings, numbered shot proximity table (`#`, `Club · Lie`, `Total (GPS)`, `To pin`), and an interactive hole replay scrubber (`Replay / Pause`, `1× / 2×` speed toggle, shot step slider).
 
 ### 6. 18Birdies scorecard transfer and 4-hour listening health
-Implemented in [`iOS/BacklogClubAndReviewComponents.swift`](../iOS/BacklogClubAndReviewComponents.swift) and wired live into **Round summary → Send to 18Birdies & export** via [`iOS/BacklogGalleryView.swift`](../iOS/BacklogGalleryView.swift) for [recording-backlog.md § Send Yardage scores to 18Birdies](recording-backlog.md#integration-request--send-yardage-scores-to-18birdies) and [ROADMAP.md § P1 Listen continuously](../ROADMAP.md#p1--listen-continuously-during-a-round).
+Implemented in [`iOS/BacklogClubAndReviewComponents.swift`](../iOS/BacklogClubAndReviewComponents.swift) and wired live into **Round summary → 18Birdies scorecard** via [`iOS/BacklogGalleryView.swift`](../iOS/BacklogGalleryView.swift) for [recording-backlog.md § Send Yardage scores to 18Birdies](recording-backlog.md#integration-request--send-yardage-scores-to-18birdies) and [ROADMAP.md § P1 Listen continuously](../ROADMAP.md#p1--listen-continuously-during-a-round).
 
 - **`EighteenBirdiesTransferCard` & `EighteenBirdiesTransferSheet`** — **Invariants:** preserves fixed `Front 9` (`1–9`) and `Back 9` (`10–18`) grids, exports unplayed holes as `—` rather than `0`, keeps handicap posting separate, and provides a one-tap copyable manual-entry companion grid plus system `ShareLink` export immediately while direct 18Birdies write API support remains unconfirmed.
 - **`ListeningHealthCard`** — Surfaces active input route (`Bottom mic · 48 kHz`), 4-hour battery and thermal status, green-proximity ultrasonic auto-pause toggle, and interruption/route-change recovery policy.

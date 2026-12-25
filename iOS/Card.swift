@@ -186,7 +186,7 @@ struct Scorecard: View {
             dismiss()
           }
         )
-        .presentationDetents([.height(530), .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .presentationCornerRadius(20)
         .presentationBackground(Theme.paper)
@@ -274,7 +274,7 @@ struct Scorecard: View {
   }
 }
 
-private struct HoleScoreEditorSheet: View {
+struct HoleScoreEditorSheet: View {
   let course: Course
   let holeIndex: Int
   let isCurrentHole: Bool
@@ -303,76 +303,87 @@ private struct HoleScoreEditorSheet: View {
   private var existing: HoleScore { store.scores(for: course)[holeIndex] }
 
   var body: some View {
-    VStack(spacing: 14) {
-      SheetHandle()
+    ScrollView {
+      VStack(spacing: 14) {
+        SheetHandle()
 
-      HStack {
-        Text("Hole \(hole.number) · Par \(hole.par)")
-          .font(Theme.semiBold(18))
-          .foregroundStyle(Theme.ink)
-        Spacer()
-        if existing.strokes > 0 {
-          Button("Clear hole") {
-            store.setScore(for: course, holeIndex: holeIndex, strokes: 0, putts: 2)
-            dismiss()
-          }
-          .font(Theme.semiBold(14, relativeTo: .subheadline))
-          .foregroundStyle(Theme.flag)
-          .frame(minHeight: 44)
-          .buttonStyle(.plain)
-        }
-      }
-
-      StepperRow(
-        title: "Strokes",
-        detail: "Total strokes on Hole \(hole.number)",
-        valueText: "\(strokes)",
-        canDecrement: strokes > 1,
-        decrement: {
-          strokes = max(1, strokes - 1)
-          putts = min(putts, strokes)
-        },
-        increment: { strokes += 1 }
-      )
-
-      Divider().overlay(Theme.line)
-
-      StepperRow(
-        title: "Putts",
-        detail: "Strokes on the green",
-        valueText: "\(putts)",
-        canDecrement: putts > 0,
-        decrement: { putts = max(0, putts - 1) },
-        increment: {
-          putts += 1
-          if strokes < putts { strokes = putts }
-        }
-      )
-
-      VStack(spacing: 6) {
-        if hole.par > 3 { stat("Fairway hit", $fairway) }
-        stat("Green in regulation", $green)
-        stat("Up and down", $save)
-      }
-      .foregroundStyle(Theme.ink)
-      HStack(spacing: 12) {
-        if !isCurrentHole {
-          SecondaryButton(title: "Open Hole \(hole.number)") {
-            onJumpToHole()
+        HStack {
+          Text("Hole \(hole.number) · Par \(hole.par)")
+            .font(Theme.semiBold(18))
+            .foregroundStyle(Theme.ink)
+          Spacer()
+          if existing.strokes > 0 {
+            Button("Clear hole") {
+              store.setScore(for: course, holeIndex: holeIndex, strokes: 0, putts: 2)
+              if store.storageError == nil { dismiss() }
+            }
+            .font(Theme.semiBold(14, relativeTo: .subheadline))
+            .foregroundStyle(Theme.flag)
+            .frame(minHeight: 44)
+            .buttonStyle(.plain)
           }
         }
-        PrimaryButton(title: "Save score") {
-          store.setScore(
-            for: course, holeIndex: holeIndex,
-            score: HoleScore(
-              strokes: strokes, putts: putts, fairwayHit: fairway, greenInRegulation: green,
-              upAndDown: save))
-          if store.storageError == nil {dismiss()}
+
+        QuickScoreGrid(
+          holePar: hole.par,
+          delta: Binding(
+            get: { strokes - hole.par },
+            set: { delta in
+              strokes = max(1, hole.par + delta)
+              putts = min(strokes, putts)
+            }))
+        if let issue = store.storageError { Text(issue).foregroundStyle(Theme.flag) }
+        StepperRow(
+          title: "Strokes",
+          detail: "Total strokes on Hole \(hole.number)",
+          valueText: "\(strokes)",
+          canDecrement: strokes > 1,
+          decrement: {
+            strokes = max(1, strokes - 1)
+            putts = min(putts, strokes)
+          },
+          increment: { strokes += 1 }
+        )
+
+        Divider().overlay(Theme.line)
+
+        StepperRow(
+          title: "Putts",
+          detail: "Strokes on the green",
+          valueText: "\(putts)",
+          canDecrement: putts > 0,
+          decrement: { putts = max(0, putts - 1) },
+          increment: {
+            putts += 1
+            if strokes < putts { strokes = putts }
+          }
+        )
+
+        VStack(spacing: 6) {
+          if hole.par > 3 { stat("Fairway hit", $fairway) }
+          stat("Green in regulation", $green)
+          stat("Up and down", $save)
+        }
+        .foregroundStyle(Theme.ink)
+        HStack(spacing: 12) {
+          if !isCurrentHole {
+            SecondaryButton(title: "Open Hole \(hole.number)") {
+              onJumpToHole()
+            }
+          }
+          PrimaryButton(title: "Save score") {
+            store.setScore(
+              for: course, holeIndex: holeIndex,
+              score: HoleScore(
+                strokes: strokes, putts: putts, fairwayHit: fairway, greenInRegulation: green,
+                upAndDown: save))
+            if store.storageError == nil { dismiss() }
+          }
         }
       }
+      .padding(.horizontal, 20)
+      .padding(.bottom, 24)
     }
-    .padding(.horizontal, 20)
-    .padding(.bottom, 24)
     .background(Theme.paper)
     .preferredColorScheme(.light)
     .onAppear {

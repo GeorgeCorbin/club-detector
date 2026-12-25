@@ -105,6 +105,7 @@ final class YardageUI: XCTestCase {
     let saveScore = app.buttons["Save score"]
     XCTAssertTrue(saveScore.waitForExistence(timeout: 4))
     saveScreenshot(app, name: "08-ScoreStepperSheet")
+    app.buttons["quickScore.1"].tap()
     app.buttons["Increase strokes"].tap()
     saveScore.tap()
     XCTAssertTrue(hole1ScoreRow.waitForExistence(timeout: 3))
@@ -364,5 +365,60 @@ final class YardageUI: XCTestCase {
     transferRow.tap()
     XCTAssertTrue(app.staticTexts["18Birdies transfer"].waitForExistence(timeout: 4))
     saveScreenshot(app, name: "26-Live18BirdiesSheet")
+  }
+
+  @MainActor func testCardReviewAndCorrection() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-resetState", "-demoSensorsOff"]
+    app.launch()
+    let start = app.buttons["startRoundButton"]
+    XCTAssertTrue(start.waitForExistence(timeout: 15))
+    start.tap()
+    app.buttons["Mark shot"].tap()
+    app.buttons["club.Driver"].tap()
+    app.buttons["roundMenuButton"].tap()
+    app.buttons["endRoundButton"].tap()
+    let use = app.buttons["acceptLog.1"]
+    XCTAssertTrue(use.waitForExistence(timeout: 5))
+    saveScreenshot(app, name: "27-CheckCard")
+    use.tap()
+    app.buttons["finishReviewed"].tap()
+    app.buttons["Finish round"].tap()
+    XCTAssertTrue(start.waitForExistence(timeout: 6))
+    app.buttons["myGame"].tap()
+    app.buttons["My game, Rounds"].tap()
+    app.buttons["historyRound"].firstMatch.tap()
+    let reopen = app.buttons["reopenRound"]
+    if !reopen.isHittable { app.swipeUp() }
+    reopen.tap()
+    app.buttons["Reopen round"].tap()
+    app.buttons["Done"].firstMatch.tap()
+    XCTAssertTrue(start.waitForExistence(timeout: 6))
+    XCTAssertTrue(start.label.contains("Resume"))
+    saveScreenshot(app, name: "28-Correction")
+  }
+
+  @MainActor func testPersonalModel() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-resetState", "-demoListening"]
+    let rounds = (0..<25).map { n in
+      """
+      {"id":"r\(n)","course":"Sample Links","courseID":"c","time":\(1_730_000_000 + n*86400),"excluded":false,"score":1,"par":3,"holes":[{"number":1,"par":3,"score":1,"putts":0,"pin":[33.701,-84.4],"shots":[{"number":1,"club":"PW","penalties":0,"recovery":false,"skill":"approach","lie":"tee","start":[33.700,-84.4],"end":[33.701,-84.4]}]}]}
+      """
+    }.joined(separator: ",")
+    app.launchEnvironment["YARDAGE_FIXTURE"] = """
+      {"version":1,"windows":[],"clubs":[],"rounds":[\(rounds)]}
+      """
+    app.launch()
+    app.buttons["myGame"].tap()
+    let card = app.buttons["modelCheck"]
+    XCTAssertTrue(card.waitForExistence(timeout: 6))
+    if !card.isHittable { app.swipeUp() }
+    card.tap()
+    XCTAssertTrue(app.navigationBars["Personal model"].waitForExistence(timeout: 5))
+    saveScreenshot(app, name: "29-ModelCheck")
+    XCTAssertTrue(app.staticTexts["10 of 10 shots"].waitForExistence(timeout: 3))
   }
 }

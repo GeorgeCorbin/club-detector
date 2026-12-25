@@ -20,6 +20,7 @@ struct HistoryDocument: FileDocument {
   @Published var issue: String?
   @Published var preview: GolfHistory?
   private var loaded = false
+  private(set) var validation: ModelCheck?
   private(set) var baseline = PersonalBaseline(rounds: [])
   // A development Mac may place a converted snapshot here before first launch.
   // Xcode demo tests use separate storage and never open the user's history.
@@ -33,6 +34,7 @@ struct HistoryDocument: FileDocument {
   }
   private func apply(_ snapshot: GolfHistory) {
     baseline = PersonalBaseline(rounds: snapshot.rounds)
+    validation = ModelCheck(rounds: snapshot.rounds)
     profiles = snapshot.profiles
     history = snapshot
     // A local count-only receipt lets a private install verify that Swift read the file.
