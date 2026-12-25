@@ -6,7 +6,7 @@ Draft for George · December 24, 2026
 
 Yardage is a private iPhone golf companion for course distances, shot tracking, scorekeeping, and recognising clubs by their acoustic sensors. This specification defines how the app looks and behaves across its nine screens, states, and sensor workflows.
 
-Visual reference: Yardage app design. Course names, distances, and scores in examples are sample data; bundled offline geometry in [`iOS/`](../iOS) comes from OpenStreetMap contributors under ODbL 1.0 (see [course coverage and yardage](course-data.md)).
+Visual reference: Yardage app design. Course names, distances, and scores in examples are sample data; bundled offline geometry in [`iOS/`](../iOS) comes from OpenStreetMap contributors under ODbL 1.0 (see [course coverage and yardage](course-data.md)). Reusable UI components designed for upcoming Roadmap and Arccos/18Birdies backlog features are catalogued in [Backlog UI component designs](backlog-ui-components.md).
 
 ## Principles
 

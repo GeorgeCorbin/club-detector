@@ -110,6 +110,7 @@ struct Home: View {
   @State private var selectedCourseCache: Course? = Home.featured[0].local
   @State private var activeCourse: Course? = nil
   @State private var showingBag = false
+  @State private var showingBacklogGallery = false
   @State private var showingProblem = false
   @State private var limit = 35
   @AppStorage("recentCourse") private var recentID = ""
@@ -426,6 +427,30 @@ struct Home: View {
             // Readiness check
             readinessSection
 
+            Button {
+              showingBacklogGallery = true
+            } label: {
+              HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                  Text("Backlog UI components")
+                    .font(Theme.semiBold(16))
+                    .foregroundStyle(Theme.ink)
+                  Text("Preview upcoming yardage, gapping, replay, and 18Birdies cards")
+                    .font(Theme.regular(13, relativeTo: .caption))
+                    .foregroundStyle(Theme.muted)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                  .font(.system(size: 13, weight: .semibold))
+                  .foregroundStyle(Theme.muted)
+              }
+              .padding(.vertical, 6)
+              .frame(minHeight: 48)
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("openBacklogGalleryButton")
+
             Link(
               "Course data © OpenStreetMap contributors · ODbL",
               destination: URL(string: "https://www.openstreetmap.org/copyright")!
@@ -464,6 +489,11 @@ struct Home: View {
           gps.toggle(true)
         }
         restoreInitialSelection()
+        #if targetEnvironment(simulator)
+          if CommandLine.arguments.contains("-showComponentGallery") {
+            showingBacklogGallery = true
+          }
+        #endif
       }
       .onChange(of: query) { _, _ in
         limit = 35
@@ -481,6 +511,9 @@ struct Home: View {
       }
       .sheet(isPresented: $showingBag) {
         ClubBag(store: store, monitor: monitor)
+      }
+      .sheet(isPresented: $showingBacklogGallery) {
+        BacklogComponentGalleryView()
       }
     }
   }

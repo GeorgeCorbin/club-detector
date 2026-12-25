@@ -4,7 +4,7 @@ Yardage is a private iPhone golf tracker. Find a course, drag a target on the ho
 
 **My game** lets you review finished scorecards, replay shots, study scoring trends and compare clubs and courses. You can import a converted Arccos export locally. The app keeps those rounds separate from Yardage scorecards. Read the [My game and history guide](docs/player-history.md) for import, backup, calculation and coverage details.
 
-**[Prioritized roadmap](ROADMAP.md)** · **[iPhone setup and first round](docs/atlanta.md)** · **[Design spec](docs/ui-design-spec.md)** · **[Course data](docs/course-data.md)** · **[Arccos and 18Birdies feature inventory](docs/recording-backlog.md)**
+**[Prioritized roadmap](ROADMAP.md)** · **[iPhone setup and first round](docs/atlanta.md)** · **[UI components](docs/backlog-ui-components.md)** · **[Design spec](docs/ui-design-spec.md)** · **[Course data](docs/course-data.md)** · **[Arccos and 18Birdies feature inventory](docs/recording-backlog.md)**
 
 ## Run the Mac detector
 

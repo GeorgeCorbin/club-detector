@@ -299,4 +299,70 @@ final class YardageUI: XCTestCase {
     XCTAssertTrue(app.buttons["Previous hole"].waitForExistence(timeout: 4))
     XCTAssertTrue(app.buttons["Previous hole"].isEnabled)
   }
+
+  @MainActor func testBacklogComponentGalleryAnd18BirdiesTransfer() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-resetState", "-showComponentGallery", "-demoSensorsOff"]
+    app.launch()
+
+    let title = app.staticTexts["Backlog UI"]
+    XCTAssertTrue(title.waitForExistence(timeout: 15))
+    saveScreenshot(app, name: "20-BacklogPreRound")
+
+    app.buttons["galleryTab.On-course"].tap()
+    let greenOverride = app.buttons["captureGreenOverrideButton"]
+    if !greenOverride.isHittable { app.swipeUp() }
+    XCTAssertTrue(greenOverride.waitForExistence(timeout: 4))
+    greenOverride.tap()
+    XCTAssertTrue(app.buttons["undoGreenOverrideButton"].waitForExistence(timeout: 3))
+    saveScreenshot(app, name: "21-BacklogOnCourse")
+
+    app.buttons["galleryTab.Shots & score"].tap()
+    let holeOut = app.buttons["markHoleOutButton"]
+    XCTAssertTrue(holeOut.waitForExistence(timeout: 4))
+    holeOut.tap()
+    XCTAssertTrue(app.buttons["undoActionButton"].waitForExistence(timeout: 3))
+    saveScreenshot(app, name: "22-BacklogShotsAndScore")
+
+    app.buttons["galleryTab.Clubs & lab"].tap()
+    XCTAssertTrue(app.staticTexts["Club gapping, specs & archive"].waitForExistence(timeout: 4))
+    saveScreenshot(app, name: "23-BacklogClubsGapping")
+    app.swipeUp()
+    let strikeBtn = app.buttons["labelTrial.Ball strike"]
+    XCTAssertTrue(strikeBtn.waitForExistence(timeout: 4))
+    strikeBtn.tap()
+    saveScreenshot(app, name: "23b-BacklogStrikeLabeler")
+
+    app.buttons["galleryTab.Review"].tap()
+    XCTAssertTrue(app.staticTexts["Player goal & strokes gained"].waitForExistence(timeout: 4))
+    saveScreenshot(app, name: "24-BacklogReview")
+    app.swipeUp()
+    saveScreenshot(app, name: "24b-BacklogDispersionReplay")
+
+    app.buttons["galleryTab.18Birdies"].tap()
+    let copyBtn = app.buttons["copy18BirdiesButton"]
+    XCTAssertTrue(copyBtn.waitForExistence(timeout: 4))
+    copyBtn.tap()
+    XCTAssertTrue(app.buttons["Copied grid"].waitForExistence(timeout: 3))
+    saveScreenshot(app, name: "25-Backlog18BirdiesAndHealth")
+
+    app.buttons["closeBacklogGalleryButton"].tap()
+
+    // Also verify live 18Birdies transfer sheet inside Round summary
+    let start = app.buttons["startRoundButton"]
+    XCTAssertTrue(start.waitForExistence(timeout: 5))
+    app.buttons["w34772857"].tap()
+    start.tap()
+
+    let menu = app.buttons["roundMenuButton"]
+    XCTAssertTrue(menu.waitForExistence(timeout: 5))
+    menu.tap()
+
+    let transferRow = app.buttons["open18BirdiesTransferButton"]
+    XCTAssertTrue(transferRow.waitForExistence(timeout: 4))
+    transferRow.tap()
+    XCTAssertTrue(app.staticTexts["18Birdies transfer"].waitForExistence(timeout: 4))
+    saveScreenshot(app, name: "26-Live18BirdiesSheet")
+  }
 }
