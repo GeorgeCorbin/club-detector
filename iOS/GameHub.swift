@@ -134,6 +134,8 @@ struct GameHub: View {
               } else {
                 PlayerPanel(report: report, meters: store.meters)
               }
+              PracticeGoalCard(
+                rounds: eligibleSource, recommendation: report.focus?.skill, source: sourceText)
               if let result = library.validation {
                 NavigationLink {
                   ModelReport(check: result)

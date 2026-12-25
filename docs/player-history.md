@@ -2,6 +2,13 @@
 
 Open **My game** from the start screen. **Player** supports the last 5, 10, 20 or all eligible rounds. Switch between Combined, Arccos and Yardage. Select a skill to inspect its shot groups. **Rounds** includes excluded rounds, season and course filtering, scored hole detail and replay. **Clubs** separates imported equipment and Yardage totals. **Courses** groups by source course ID to avoid combining similarly named layouts.
 
+## Working with your history
+
+- Under **Player → Practice goal**, set a gross score per 18, start date and focus skill. The card compares the most recent five eligible rounds before the start date with up to five recent rounds from that day onward. It follows the source filter independently of the dashboard window. Positive strokes saved means your average fell. A positive gap means you are above your target. This is a scoring target, separate from a handicap. SG comparisons only use supported imported shots.
+- The focus changes how **Start round → Warm up** allocates practice time. Goals, favorite courses and warm-up duration are local preferences outside the round backup.
+- In **Clubs**, Smart shows imported distances. Measured shows median total and the middle 50% of included distance samples. Performance shows mean event SG. **Last 10**, **Last 25** and **All shots** filter qualifying observations separately per equipment ID. Measured gaps require five qualifying distances for each club. Retired equipment and local Yardage totals stay separate. The filter never changes live recommendations.
+- In **Rounds**, pick a scored hole, select individual shots or drag the slider. Tap **1×** to double the replay speed. Distances remain blank where the endpoint is unknown.
+
 ## What each number means
 
 | Question | Calculation |
@@ -50,7 +57,7 @@ In **My game → Rounds**, open a finished Yardage card and scroll to **Manage r
 
 ## Check the scorecard
 
-- In the club picker, use **Type & lie** to mark a shot after a drop or declare a provisional. Mark the first shot after a drop to prevent measuring the previous ball to the drop site. Enter penalties separately.
+- In the club picker, use **Type & ball** to mark a shot after a drop or declare a provisional. Mark the first shot after a drop to prevent measuring the previous ball to the drop site. Enter penalties separately.
 - Resolve provisional balls as counted or abandoned. An abandoned ball stays in shot history and contributes no strokes, putts or club distances. Undo is available in Round summary.
 - In **Round summary**, mark a pickup without assigning an automatic score. Picked-up holes cannot produce a personal shot comparison.
 - **End round** brings up a review for missing scores, pickups and discrepancies between a card and its logged shots. Accept the logged totals or edit a score. You can keep a manual score even without a shot log. Blank holes stay blank. Resolve pending shots and provisionals first.

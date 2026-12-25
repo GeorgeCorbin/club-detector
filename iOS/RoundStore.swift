@@ -66,6 +66,12 @@ final class RoundStore: ObservableObject {
   @Published var vibrationAlerts: Bool = true {
     didSet { defaults.set(vibrationAlerts, forKey: "vibrationAlerts") }
   }
+  @Published private(set) var savedCourses = Set<String>()
+  func toggleFavorite(_ id: String) {
+    if !savedCourses.insert(id).inserted { savedCourses.remove(id) }
+    defaults.set(savedCourses.sorted(), forKey: "savedCourses")
+  }
+
   @Published var lastUsedClub: String? = nil
 
   private let archive: RoundArchive
@@ -92,9 +98,11 @@ final class RoundStore: ObservableObject {
   }
 
   @discardableResult
-  func beginSession(_ course: Course) -> Bool {
+  func beginSession(_ course: Course, startingHole: Int? = nil) -> Bool {
     guard !archiveUnavailable, !course.holes.isEmpty else { return false }
-    let start = roundLength.startingIndex(for: course.holes.count)
+    let schedule = roundLength.activeIndices(for: course.holes.count)
+    let start =
+      schedule.first(where: { course.holes[$0].number == startingHole }) ?? schedule.lowerBound
     let fresh = SavedRound(
       courseID: course.id, courseName: course.name,
       holeNumbers: course.holes.map(\.number), pars: course.holes.map(\.par),
@@ -103,7 +111,7 @@ final class RoundStore: ObservableObject {
       greenCenters: course.holes.map { hole in
         let point = hole.green.location.coordinate
         return [point.latitude, point.longitude]
-      })
+      }, startingHole: course.holes[start].number)
     do {
       let record: SavedRound
       if let opened = openRound(for: course.id) {
@@ -274,6 +282,7 @@ final class RoundStore: ObservableObject {
     edit(&next)
     guard next != current, commit(next) else { return false }
     if undoable {
+      savedToastClub = nil
       undoStack = Array(undoStack.suffix(11)) + [current]
     }
     return true
@@ -290,6 +299,7 @@ final class RoundStore: ObservableObject {
         record.pickups = previous.pickups
       }, undoable: false)
     {
+      lastUsedClub = previous.shots.max(by: { $0.timestamp < $1.timestamp })?.club
       undoStack.removeLast()
       activePendingShotID = nil
       lastTriggerByClub.removeAll()
@@ -304,6 +314,7 @@ final class RoundStore: ObservableObject {
 
   init(defaults: UserDefaults = .standard, directory: URL = RoundArchive.standardDirectory) {
     self.defaults = defaults
+    savedCourses = Set(defaults.stringArray(forKey: "savedCourses") ?? [])
     archive = RoundArchive(directory: directory)
     do { rounds = try archive.load() } catch {
       storageError =
@@ -489,11 +500,14 @@ final class RoundStore: ObservableObject {
     guard activeRound?.courseID == course.id else { return }
     change { $0.shots.removeAll { $0.id == shotID } }
   }
+  private var toastID = UUID()
   private func showSavedToast(club: String) {
+    let id = UUID()
+    toastID = id
     savedToastClub = club
     Task { @MainActor in
-      try? await Task.sleep(nanoseconds: 2_200_000_000)
-      if savedToastClub == club {
+      try? await Task.sleep(nanoseconds: 4_000_000_000)
+      if toastID == id {
         savedToastClub = nil
       }
     }
@@ -590,6 +604,7 @@ final class RoundStore: ObservableObject {
 
   private func enqueuePending(_ shot: PendingShot, presentImmediately: Bool) -> Bool {
     guard change({ $0.pending.append(shot) }, undoable: false) else { return false }
+    savedToastClub = nil
     // Undoing a previous edit must never discard a more recent detection.
     undoStack = []
     if presentImmediately, activePendingShotID == nil { activePendingShotID = shot.id }

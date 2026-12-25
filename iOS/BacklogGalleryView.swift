@@ -117,7 +117,11 @@ struct BacklogComponentGalleryView: View {
 
           case .onCourse:
             PlaysLikeYardageCard()
-            HazardCarryStrip()
+            HazardCarryStrip(
+              hits: [
+                HazardCrossing(kind: .water, entry: 168, exit: 179),
+                HazardCrossing(kind: .bunker, entry: 199, exit: 214),
+              ], layup: 153, buffer: 15, meters: false)
             GreenTargetCalibrationCard()
 
           case .shotsAndScore:
@@ -125,7 +129,7 @@ struct BacklogComponentGalleryView: View {
             RelativeScoreQuickCard()
 
           case .clubsAndLab:
-            ClubGappingChartCard()
+            ClubGappingChartCard.samplePreview()
             StrikeFieldLabelerCard()
 
           case .review:
@@ -134,7 +138,9 @@ struct BacklogComponentGalleryView: View {
 
           case .syncAndHealth:
             EighteenBirdiesTransferCard.samplePreview()
-            ListeningHealthCard()
+            ListeningHealthCard(
+              status: "Example", input: "Built-in microphone", rate: "48 kHz", thermal: "Nominal",
+              note: nil)
           }
         }
         .padding(.horizontal, 20)
@@ -179,7 +185,7 @@ struct EighteenBirdiesTransferSheet: View {
           EighteenBirdiesTransferCard(
             courseName: round.courseName, teeSet: round.teeSet,
             roundLength: round.roundLength, pars: round.pars, scores: round.scores,
-            numbers: round.holeNumbers, date: round.startedAt)
+            numbers: round.holeNumbers, date: round.startedAt, firstHole: round.startingHole)
 
           Text(
             "Enter the scores in 18Birdies manually. A dash means no score was entered. Sharing does not post a handicap."

@@ -280,3 +280,87 @@ struct ModelReport: View {
     }.navigationTitle("Personal model").navigationBarTitleDisplayMode(.inline)
   }
 }
+
+struct PracticeGoalCard: View {
+  let rounds: [PlayRound]
+  let recommendation: Skill?
+  let source: String
+  @AppStorage("practiceSkill") private var skill = ""
+  @AppStorage("practiceStart") private var start = 0.0
+  @AppStorage("practiceTarget") private var target = 0
+  @State private var editing = false
+  @State private var selection = Skill.approach
+  @State private var date = Date()
+  @State private var goal = 90
+
+  private var since: Date { Date(timeIntervalSince1970: start) }
+
+  var body: some View {
+    BacklogSurfaceCard(
+      title: "Practice goal",
+      subtitle: target == 0
+        ? "Set a scoring target and focus your warm-up."
+        : "Since " + since.formatted(date: .abbreviated, time: .omitted)
+    ) {
+      if target > 0, let focus = Skill(rawValue: skill) {
+        let progress = GoalProgress(rounds: rounds, since: since, target: target)
+        FocusBanner(label: "Locked focus · \(focus.label)")
+        HStack {
+          GameNumber("Goal / 18", "\(target)")
+          GameNumber("Scoring / 18", strokeText(progress.after.scoring))
+          GameNumber("To goal", strokeText(progress.gap, signed: true))
+        }
+        GameLine(
+          "Before / now",
+          strokeText(progress.before.scoring) + " / " + strokeText(progress.after.scoring))
+        if let change = progress.improvement {
+          GameLine("Strokes saved / 18", strokeText(change, signed: true))
+        }
+        let earlier = progress.gain(focus, in: progress.before)
+        let now = progress.gain(focus, in: progress.after)
+        if earlier != nil || now != nil {
+          GameLine(
+            focus.label + " SG / 18",
+            strokeText(earlier, signed: true) + " / " + strokeText(now, signed: true))
+        }
+        Text(
+          "\(source) · Latest five eligible rounds on each side of the start date. \(progress.before.rounds.count) before, \(progress.after.rounds.count) since. Lower scores and higher SG are better."
+        ).font(Theme.regular(14)).foregroundStyle(Theme.muted)
+      }
+      Button(target == 0 ? "Set practice goal" : "Edit goal") {
+        selection = Skill(rawValue: skill) ?? recommendation ?? .approach
+        date = target > 0 ? since : Date()
+        let scoring = PlayerReport(rounds, limit: 5).scoring ?? 91
+        goal = target > 0 ? target : max(45, min(180, Int(scoring.rounded()) - 1))
+        editing = true
+      }.frame(minHeight: 44).font(Theme.semiBold(16)).accessibilityIdentifier("practiceGoal")
+    }.sheet(isPresented: $editing) {
+      NavigationStack {
+        GamePage {
+          Text("Choose a gross score per 18 holes. The selected skill gets extra warm-up time.")
+            .foregroundStyle(Theme.muted)
+          Stepper("Target score · \(goal)", value: $goal, in: 45...180)
+          DatePicker("Start date", selection: $date, in: ...Date(), displayedComponents: .date)
+          Picker("Focus", selection: $selection) {
+            ForEach(Skill.allCases, id: \.self) { value in Text(value.label).tag(value) }
+          }.pickerStyle(.inline)
+          PrimaryButton(title: "Save goal") {
+            target = goal
+            skill = selection.rawValue
+            start = Calendar.current.startOfDay(for: date).timeIntervalSince1970
+            editing = false
+          }.accessibilityIdentifier("saveGoal")
+          if target > 0 {
+            Button("Clear goal", role: .destructive) {
+              target = 0
+              skill = ""
+              start = 0
+              editing = false
+            }.frame(minHeight: 44)
+          }
+        }.navigationTitle("Practice goal").navigationBarTitleDisplayMode(.inline)
+          .toolbar { Button("Cancel") { editing = false } }
+      }.tint(Theme.green)
+    }
+  }
+}

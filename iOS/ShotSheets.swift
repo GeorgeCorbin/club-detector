@@ -240,8 +240,7 @@ struct ClubPickerSheet: View {
         .padding(.vertical, 4)
       }
 
-      Divider().overlay(Theme.line)
-
+      LieSelector(selectedLie: $lie)
       HStack(spacing: 10) {
         Menu {
           Picker("Penalty strokes", selection: $penalties) {
@@ -264,14 +263,6 @@ struct ClubPickerSheet: View {
             ForEach(ShotRole.allCases, id: \.self) { kind in Text(kind.rawValue).tag(Optional(kind))
             }
           }
-          Menu("Starting lie") {
-            Picker("Lie", selection: $lie) {
-              Text("Unknown").tag(Optional<String>.none)
-              ForEach(["tee", "fairway", "rough", "sand", "green"], id: \.self) { value in
-                Text(value.capitalized).tag(Optional(value))
-              }
-            }
-          }
           Toggle("After drop", isOn: $afterDrop)
           Picker("Ball", selection: $ballStatus) {
             Text("Original ball").tag(Optional<BallStatus>.none)
@@ -285,14 +276,15 @@ struct ClubPickerSheet: View {
             if excluded { Image(systemName: "eye.slash") }
             Text(
               ballStatus?.rawValue
-                ?? (afterDrop ? "After drop" : role?.rawValue ?? lie?.capitalized ?? "Type & lie")
+                ?? (afterDrop ? "After drop" : role?.rawValue ?? "Type & ball")
             ).font(Theme.semiBold(15))
               .lineLimit(1)
               .minimumScaleFactor(0.7)
           }
           .frame(maxWidth: .infinity, minHeight: 46)
           .background(
-            role != nil || lie != nil || excluded ? Theme.greenTint : Theme.paper,
+            role != nil || afterDrop || ballStatus != nil || excluded
+              ? Theme.greenTint : Theme.paper,
             in: RoundedRectangle(cornerRadius: 10)
           )
           .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1.5))

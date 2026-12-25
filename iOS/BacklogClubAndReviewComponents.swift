@@ -3,191 +3,154 @@ import UIKit
 
 // MARK: - 4. Club Bag Gapping, Specs, Archive & Field Strike Labeler
 
+// The same chart renders the real bag and the gallery. Only the gallery
+// constructs example equipment, and no sample profile enters the history.
 struct ClubGappingChartCard: View {
-  enum MetricMode: String, CaseIterable {
-    case distance = "Distance"
-    case performance = "Performance"
+  let profiles: [ClubPerformance]
+  let meters: Bool
+  var preview = false
+  @State private var mode = 0
+  @State private var limit = 0
+  private struct Row: Identifiable {
+    let source: ClubPerformance
+    let typical, low, high, gain: Double?
+    let count: Int?
+    var id: String { source.id }
   }
 
-  enum SampleWindow: String, CaseIterable {
-    case last10 = "Last 10"
-    case last25 = "Last 25"
-    case all = "All shots"
+  static func samplePreview() -> Self {
+    let demo = [
+      ("Driver", 264), ("3 wood", 235), ("5 iron", 191), ("7 iron", 166), ("8 iron", 153),
+      ("PW", 134), ("GW", 110),
+    ]
+    let profiles = demo.enumerated().map { i, item in
+      let y = Double(item.1)
+      let club = Equipment(
+        id: String(i), name: item.0, make: nil, model: "Example", retired: i == 6,
+        smart: y, low: y - 11, high: y + 9, longest: nil, sg: nil, sgCount: nil, bias: nil)
+      let shots = (1...26).map { n in
+        PlayShot(
+          number: n, clubID: club.id, club: club.name, penalties: 0, recovery: false,
+          skill: .approach, subskill: nil, lie: nil, endLie: nil, yards: nil, start: nil, end: nil,
+          sg: Double(n % 9 - i) / 20, included: true, sampleSG: nil,
+          sampleYards: y + Double(n - 13),
+          toGreen: nil, remaining: nil)
+      }
+      return ClubPerformance(equipment: club, uses: shots)
+    }
+    return Self(profiles: profiles, meters: false, preview: true)
   }
 
-  @State private var mode: MetricMode = .distance
-  @State private var window: SampleWindow = .last25
-  @State private var showArchived: Bool = false
-
-  private struct ClubSpecProfile: Identifiable {
-    let id: String
-    let club: String
-    let spec: String
-    let shots: Int
-    let minYd: Int
-    let typicalYd: Int
-    let maxYd: Int
-    let strokesGained: String
-    let missBias: String
+  private var rows: [Row] {
+    profiles.map { profile -> Row in
+      let c = profile.equipment
+      let m = profile.measured(last: limit)
+      let sg = profile.performance(last: limit)
+      return Row(
+        source: profile, typical: mode == 1 ? m?.median : c.smart,
+        low: mode == 1 ? m?.low : c.low, high: mode == 1 ? m?.high : c.high,
+        gain: sg.mean, count: mode == 2 ? sg.count : mode == 1 ? m?.count : nil)
+    }.sorted {
+      if $0.typical == $1.typical { return $0.id < $1.id }
+      return ($0.typical ?? -1) > ($1.typical ?? -1)
+    }
   }
-
-  private let profiles: [ClubSpecProfile] = [
-    ClubSpecProfile(
-      id: "dr", club: "Driver", spec: "TSR3 · 9.0°", shots: 28,
-      minYd: 242, typicalYd: 264, maxYd: 281, strokesGained: "+0.22", missBias: "6 yd R"
-    ),
-    ClubSpecProfile(
-      id: "3w", club: "3 wood", spec: "TSR2 · 15.0°", shots: 14,
-      minYd: 221, typicalYd: 235, maxYd: 246, strokesGained: "+0.08", missBias: "3 yd L"
-    ),
-    ClubSpecProfile(
-      id: "5i", club: "5 iron", spec: "T150 · 25.0°", shots: 19,
-      minYd: 181, typicalYd: 191, maxYd: 199, strokesGained: "-0.11", missBias: "4 yd R"
-    ),
-    ClubSpecProfile(
-      id: "7i", club: "7 iron", spec: "T150 · 32.0°", shots: 34,
-      minYd: 158, typicalYd: 166, maxYd: 173, strokesGained: "+0.31", missBias: "2 yd L"
-    ),
-    ClubSpecProfile(
-      id: "8i", club: "8 iron", spec: "T150 · 36.0°", shots: 31,
-      minYd: 145, typicalYd: 153, maxYd: 160, strokesGained: "+0.19", missBias: "1 yd R"
-    ),
-    ClubSpecProfile(
-      id: "pw", club: "PW", spec: "Vokey · 46.0°", shots: 29,
-      minYd: 121, typicalYd: 128, maxYd: 134, strokesGained: "+0.25", missBias: "Center"
-    ),
-  ]
 
   var body: some View {
+    let data = rows
+    let active = data.filter { !$0.source.equipment.retired }
+    let retired = data.filter { $0.source.equipment.retired }
+    let maximum = max(1, data.flatMap { [$0.high, $0.typical] }.compactMap { $0 }.max() ?? 1)
     BacklogSurfaceCard(
-      title: "Club gapping, specs & archive",
-      subtitle: "Total (GPS) range bars, loft metadata, side-by-side gap check, and retired clubs",
-      badge: "7i / 8i · 13 yd gap"
+      title: preview ? "Club gapping, specs & archive" : "Club gapping",
+      subtitle: "Arccos · \(active.count) active · \(retired.count) retired"
     ) {
       YardageSegmentedControl(
-        label: "Club view mode",
-        options: MetricMode.allCases.map { ($0.rawValue, $0) },
-        selection: $mode
-      )
-
-      HStack(spacing: 8) {
-        ForEach(SampleWindow.allCases, id: \.self) { tab in
-          let active = window == tab
-          Button {
-            window = tab
-          } label: {
-            Text(tab.rawValue)
-              .font(Theme.semiBold(14, relativeTo: .caption))
-              .foregroundStyle(active ? Theme.paper : Theme.ink)
-              .frame(maxWidth: .infinity, minHeight: 40)
-              .background(
-                active ? Theme.ink : Theme.paper,
-                in: RoundedRectangle(cornerRadius: 9)
-              )
-              .overlay(
-                RoundedRectangle(cornerRadius: 9)
-                  .strokeBorder(Theme.ink, lineWidth: active ? 0 : 1.5)
-              )
-          }
-          .buttonStyle(.plain)
-        }
+        label: "Club view",
+        options: [("Smart", 0), ("Measured", 1), ("Performance", 2)], selection: $mode)
+      if mode != 0 {
+        FilterChipStrip(
+          options: [("Last 10", 10), ("Last 25", 25), ("All shots", 0)], selection: $limit)
       }
-
-      VStack(spacing: 10) {
-        ForEach(profiles) { item in
-          VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline) {
-              Text(item.club)
-                .font(Theme.semiBold(17))
-                .foregroundStyle(Theme.ink)
-              Text("· \(item.spec) · \(item.shots) shots")
-                .font(Theme.regular(13, relativeTo: .caption))
-                .foregroundStyle(Theme.muted)
-                .lineLimit(1)
-              Spacer()
-              if mode == .distance {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                  Text("\(item.minYd)–\(item.maxYd)")
-                    .font(Theme.regular(12, relativeTo: .caption2))
-                    .foregroundStyle(Theme.muted)
-                    .monospacedDigit()
-                  Text("\(item.typicalYd) yd")
-                    .font(Theme.condensedScaled(26, relativeTo: .title3))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.ink)
-                }
-              } else {
-                Text("\(item.strokesGained) SG · \(item.missBias)")
-                  .font(Theme.semiBold(14, relativeTo: .caption))
-                  .foregroundStyle(
-                    item.strokesGained.hasPrefix("+") ? Theme.green : Theme.flag
-                  )
-              }
-            }
-
-            if mode == .distance {
-              GeometryReader { geo in
-                let axisMin = 105.0
-                let axisSpan = 185.0
-                let startX =
-                  CGFloat(max(0, Double(item.minYd) - axisMin) / axisSpan) * geo.size.width
-                let endX =
-                  CGFloat(min(1, max(0, Double(item.maxYd) - axisMin) / axisSpan)) * geo.size.width
-                let typX =
-                  CGFloat(min(1, max(0, Double(item.typicalYd) - axisMin) / axisSpan))
-                  * geo.size.width
-
-                ZStack(alignment: .leading) {
-                  Capsule()
-                    .fill(Theme.line.opacity(0.65))
-                    .frame(height: 8)
-                  Capsule()
-                    .fill(Theme.greenTint)
-                    .overlay(Capsule().strokeBorder(Theme.green, lineWidth: 1.5))
-                    .frame(width: max(22, endX - startX), height: 12)
-                    .offset(x: startX)
-                  Circle()
-                    .fill(Theme.ink)
-                    .frame(width: 10, height: 10)
-                    .offset(x: max(0, typX - 5))
-                }
-              }
-              .frame(height: 14)
-            }
-          }
-          .padding(.vertical, 3)
-          Rectangle().fill(Theme.line).frame(height: 1)
-        }
+      Text(
+        [
+          "Smart Distance and range. Gaps compare each club with the one above it.",
+          "Median total and middle 50% per club. Gaps need five included shots for both clubs.",
+          "Mean strokes gained per recorded shot in eligible rounds. Open a club for published stats.",
+        ][mode]
+      ).font(Theme.regular(14)).foregroundStyle(Theme.muted)
+      ForEach(Array(active.enumerated()), id: \.element.id) { i, row in
+        link(row, above: i > 0 ? active[i - 1] : nil, maximum: maximum)
+        Divider()
       }
-
-      Button {
-        showArchived.toggle()
-      } label: {
-        HStack {
-          Text("Archived clubs (2 preserved)")
-            .font(Theme.semiBold(15, relativeTo: .subheadline))
-            .foregroundStyle(Theme.ink)
-          Spacer()
-          Image(systemName: showArchived ? "chevron.up" : "chevron.down")
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(Theme.muted)
-        }
-        .frame(minHeight: 44)
-      }
-      .buttonStyle(.plain)
-
-      if showArchived {
-        VStack(alignment: .leading, spacing: 6) {
-          Text("3 hybrid · G425 19° · Archived Nov 2026 · 41 shots preserved")
-          Text("GW · SM9 50° · Archived Oct 2026 · 63 shots preserved")
-        }
-        .font(Theme.regular(13, relativeTo: .caption))
-        .foregroundStyle(Theme.muted)
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.greenTint.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+      if !retired.isEmpty {
+        DisclosureGroup("Retired equipment · \(retired.count)") {
+          ForEach(retired) { row in link(row, above: nil, maximum: maximum) }
+        }.font(Theme.semiBold(16))
       }
     }
+  }
+
+  @ViewBuilder private func link(_ row: Row, above: Row?, maximum: Double) -> some View {
+    if preview {
+      label(row, above: above, maximum: maximum)
+    } else {
+      NavigationLink {
+        EquipmentReview(profile: row.source, meters: meters)
+      } label: {
+        label(row, above: above, maximum: maximum)
+      }.buttonStyle(.plain).accessibilityIdentifier("equipment." + row.id)
+    }
+  }
+
+  private func label(_ row: Row, above: Row?, maximum: Double) -> some View {
+    let c = row.source.equipment
+    let unit = meters ? "m" : "yd"
+    let conversion = meters ? 0.9144 : 1.0
+    return VStack(alignment: .leading, spacing: 6) {
+      HStack(alignment: .firstTextBaseline, spacing: 7) {
+        Text(c.name).font(Theme.semiBold(18)).lineLimit(1)
+        Spacer(minLength: 0)
+        if mode != 2, let a = above, let longer = a.typical, let y = row.typical,
+          mode == 0 || ((a.count ?? 0) >= 5 && (row.count ?? 0) >= 5)
+        {
+          Text("\(strokeText((longer-y)*conversion,digits: 0)) \(unit) gap")
+            .font(Theme.semiBold(13)).padding(.horizontal, 8).padding(.vertical, 4)
+            .foregroundStyle(Theme.green).background(Theme.greenTint, in: Capsule())
+        }
+        Text(
+          mode == 2
+            ? strokeText(row.gain, digits: 3, signed: true)
+            : golfDistance(row.typical, meters: meters)
+        )
+        .font(Theme.condensedScaled(25)).monospacedDigit()
+        .foregroundStyle(mode == 2 && (row.gain ?? 0) < 0 ? Theme.flag : Theme.ink)
+        if !preview { Image(systemName: "chevron.right").font(.caption) }
+      }
+      if mode != 2, let typical = row.typical {
+        GeometryReader { g in
+          let axis = max(0, g.size.width - 12) / maximum
+          ZStack(alignment: .leading) {
+            Capsule().fill(Theme.line.opacity(0.65)).frame(height: 7)
+            if let low = row.low, let high = row.high, low <= high {
+              Capsule().fill(Theme.greenTint).overlay(
+                Capsule().strokeBorder(Theme.green, lineWidth: 1.5)
+              )
+              .frame(width: max(2, (high - low) * axis), height: 12).offset(x: 6 + low * axis)
+            }
+            Circle().fill(Theme.ink).frame(width: 12, height: 12).offset(x: typical * axis)
+          }
+        }.frame(height: 12)
+      }
+      HStack {
+        Text(c.model ?? c.make ?? "Equipment " + c.id).lineLimit(1)
+        Spacer()
+        if let count = row.count { Text(count == 1 ? "1 shot" : "\(count) shots") }
+        if mode != 2, let low = row.low, let high = row.high {
+          Text("\(strokeText(low*conversion,digits:0))–\(golfDistance(high, meters:meters))")
+        }
+      }.font(Theme.regular(14)).foregroundStyle(Theme.muted)
+    }.frame(minHeight: 48).contentShape(Rectangle())
   }
 }
 
@@ -399,16 +362,7 @@ struct PlayerDashboardCard: View {
         }
       }
 
-      HStack(spacing: 8) {
-        Image(systemName: "scope")
-          .foregroundStyle(Theme.green)
-        Text("Locked focus: Approaches 125–150 yd · Est. +1.1 strokes/round")
-          .font(Theme.semiBold(14, relativeTo: .caption))
-          .foregroundStyle(Theme.ink)
-      }
-      .padding(10)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(Theme.greenTint, in: RoundedRectangle(cornerRadius: 10))
+      FocusBanner(label: "Practice focus · Approaches from 125–150 yd")
     }
   }
 
@@ -566,18 +520,7 @@ struct DispersionAndReplayCard: View {
 
           Spacer()
 
-          Button(doubleSpeed ? "2×" : "1×") {
-            doubleSpeed.toggle()
-          }
-          .font(Theme.condensedScaled(20, relativeTo: .headline))
-          .foregroundStyle(Theme.ink)
-          .frame(width: 44, height: 44)
-          .background(
-            RoundedRectangle(cornerRadius: 10)
-              .strokeBorder(Theme.ink, lineWidth: 1.5)
-          )
-          .buttonStyle(.plain)
-          .accessibilityLabel("Replay speed \(doubleSpeed ? "2x" : "1x")")
+          ReplaySpeedButton(doubleSpeed: $doubleSpeed)
         }
 
         // High-contrast discrete shot step pills for outdoor thumb scrubbing
@@ -619,6 +562,7 @@ struct EighteenBirdiesTransferCard: View {
   let scores: [HoleScore]
 
   let numbers: [Int]
+  let firstHole: Int
   let date: Date
   @State private var copiedConfirmation: Bool = false
   private var scheduled: [Int] { Array(roundLength.activeIndices(for: scores.count)) }
@@ -628,7 +572,7 @@ struct EighteenBirdiesTransferCard: View {
     teeSet: TeeSet,
     roundLength: RoundLength,
     pars: [Int],
-    scores: [HoleScore], numbers: [Int]? = nil, date: Date = Date()
+    scores: [HoleScore], numbers: [Int]? = nil, date: Date = Date(), firstHole: Int? = nil
   ) {
     self.courseName = courseName
     self.teeSet = teeSet
@@ -636,6 +580,7 @@ struct EighteenBirdiesTransferCard: View {
     self.pars = pars
     self.scores = scores
     self.numbers = numbers ?? scores.indices.map { $0 + 1 }
+    self.firstHole = firstHole ?? self.numbers[roundLength.startingIndex(for: scores.count)]
     self.date = date
   }
 
@@ -677,7 +622,7 @@ struct EighteenBirdiesTransferCard: View {
   var exportPayloadText: String {
     var lines = [
       "Yardage -> 18Birdies Past Round Companion",
-      "Course: \(courseName) · Tees: \(teeSet.rawValue) · Format: \(roundLength.rawValue)",
+      "Course: \(courseName) · Tees: \(teeSet.rawValue) · Format: \(roundLength.rawValue) · Start: \(firstHole)",
       "Date: \(date.formatted(date: .abbreviated, time: .omitted)) · Played: \(playedCount)/\(scheduled.count) · Gross: \(playedCount > 0 ? "\(grossTotal)" : "—") · Putts: \(playedCount > 0 ? "\(puttsTotal)" : "—")",
     ]
     for back in [false, true] {
@@ -706,7 +651,7 @@ struct EighteenBirdiesTransferCard: View {
             .font(Theme.semiBold(17))
             .foregroundStyle(Theme.ink)
           Text(
-            "\(teeSet.rawValue) tees · Start Hole \(numbers[scheduled[0]]) · \(playedCount)/\(scheduled.count) holes"
+            "\(teeSet.rawValue) tees · Start Hole \(firstHole) · \(playedCount)/\(scheduled.count) holes"
           )
           .font(Theme.regular(14, relativeTo: .caption))
           .foregroundStyle(Theme.muted)
@@ -786,44 +731,23 @@ struct EighteenBirdiesTransferCard: View {
 }
 
 struct ListeningHealthCard: View {
-  @State private var pauseOnGreen: Bool = true
-  @State private var autoResumeAfterCall: Bool = true
+  let status: String
+  let input: String?
+  let rate: String?
+  let thermal: String
+  let note: String?
 
   var body: some View {
     BacklogSurfaceCard(
-      title: "4-hour round health & audio route",
-      subtitle: "On-device 48 kHz monitoring, route-change recovery, and battery guardrails",
-      badge: "48 kHz · Ready"
+      title: "Listening status", subtitle: input ?? "No active microphone", badge: status
     ) {
       HStack(spacing: 12) {
-        healthMetric(title: "Input route", value: "Bottom mic")
-        healthMetric(title: "4h est. drain", value: "~18%")
-        healthMetric(title: "Thermal", value: "Nominal")
+        healthMetric(title: "Input rate", value: rate ?? "—")
+        healthMetric(title: "Thermal", value: thermal)
       }
-
-      Toggle(isOn: $pauseOnGreen) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text("Pause ultrasonic FFT on the green")
-            .font(Theme.semiBold(16))
-            .foregroundStyle(Theme.ink)
-          Text("Saves battery inside 25 yd of the cup while keeping putts editable")
-            .font(Theme.regular(13, relativeTo: .caption))
-            .foregroundStyle(Theme.muted)
-        }
+      if let note {
+        Text(note).font(Theme.regular(14)).foregroundStyle(Theme.muted)
       }
-      .tint(Theme.green)
-
-      Toggle(isOn: $autoResumeAfterCall) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text("Prompt to resume after calls or route changes")
-            .font(Theme.semiBold(16))
-            .foregroundStyle(Theme.ink)
-          Text("Flags AirPods/Bluetooth disconnects when 48 kHz input drops")
-            .font(Theme.regular(13, relativeTo: .caption))
-            .foregroundStyle(Theme.muted)
-        }
-      }
-      .tint(Theme.green)
     }
   }
 
@@ -839,5 +763,34 @@ struct ListeningHealthCard: View {
     .padding(10)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(Theme.greenTint.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+  }
+}
+
+struct ReplaySpeedButton: View {
+  @Binding var doubleSpeed: Bool
+  var body: some View {
+    Button(doubleSpeed ? "2×" : "1×") {
+      doubleSpeed.toggle()
+    }
+    .font(Theme.condensedScaled(20, relativeTo: .headline))
+    .foregroundStyle(Theme.ink)
+    .frame(width: 44, height: 44)
+    .background(
+      RoundedRectangle(cornerRadius: 10)
+        .strokeBorder(Theme.ink, lineWidth: 1.5)
+    )
+    .buttonStyle(.plain)
+    .accessibilityLabel("Replay speed \(doubleSpeed ? "2x" : "1x")")
+  }
+}
+
+struct FocusBanner: View {
+  let label: String
+  var body: some View {
+    HStack(spacing: 8) {
+      Image(systemName: "scope").foregroundStyle(Theme.green)
+      Text(label).font(Theme.semiBold(15)).foregroundStyle(Theme.ink)
+    }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+      .background(Theme.greenTint, in: RoundedRectangle(cornerRadius: 10))
   }
 }

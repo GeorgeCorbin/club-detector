@@ -263,6 +263,11 @@ final class YardageUI: XCTestCase {
     app.navigationBars.buttons.firstMatch.tap()
     app.buttons["My game, Clubs"].tap()
     XCTAssertTrue(app.buttons["equipment.driver"].waitForExistence(timeout: 5))
+    app.buttons["Club view, Measured"].tap()
+    app.buttons["Last 10"].tap()
+    app.buttons["Club view, Performance"].tap()
+    app.buttons["Last 25"].tap()
+    saveScreenshot(app, name: "31-Performance")
     app.buttons["My game, Courses"].tap()
     XCTAssertTrue(
       app.buttons.matching(NSPredicate(format: "label CONTAINS 'Test Links'")).firstMatch
@@ -275,6 +280,8 @@ final class YardageUI: XCTestCase {
     saveScreenshot(app, name: "21-Review")
     XCTAssertTrue(app.buttons["Next shot"].exists)
     app.buttons["Next shot"].tap()
+    app.buttons["Replay speed 1x"].tap()
+    XCTAssertTrue(app.buttons["Replay speed 2x"].exists)
   }
 
   @MainActor func testPauseAndResume() {
@@ -420,5 +427,46 @@ final class YardageUI: XCTestCase {
     XCTAssertTrue(app.navigationBars["Personal model"].waitForExistence(timeout: 5))
     saveScreenshot(app, name: "29-ModelCheck")
     XCTAssertTrue(app.staticTexts["10 of 10 shots"].waitForExistence(timeout: 3))
+  }
+
+  @MainActor func testFavoritesWarmupAndUndo() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-resetState", "-demoSensorsOff"]
+    app.launch()
+    let heart = app.buttons["favorite.w34772909"]
+    XCTAssertTrue(heart.waitForExistence(timeout: 12))
+    heart.tap()
+    app.buttons["Saved"].tap()
+    XCTAssertTrue(app.buttons["w34772909"].exists)
+    XCTAssertFalse(app.buttons["w34772857"].exists)
+    app.buttons["w34772909"].tap()
+    app.buttons["warmup"].tap()
+    app.buttons["Warm-up duration, 15 min"].tap()
+    saveScreenshot(app, name: "32-Warmup")
+    app.buttons["Done"].tap()
+    app.buttons["startingHole"].tap()
+    app.buttons["Hole 2"].tap()
+    app.buttons["startRoundButton"].tap()
+    XCTAssertTrue(app.buttons["holeTitleButton"].label.contains("Hole 2"))
+    XCTAssertFalse(app.buttons["Previous hole"].isEnabled)
+    app.buttons["Mark shot"].tap()
+    let lie = app.buttons["lie.tee"]
+    lie.tap()
+    XCTAssertTrue(lie.isSelected)
+    lie.tap()
+    XCTAssertFalse(lie.isSelected)
+    app.buttons["club.Driver"].tap()
+    let undo = app.buttons["undoActionButton"]
+    XCTAssertTrue(undo.waitForExistence(timeout: 3))
+    undo.tap()
+    XCTAssertTrue(undo.waitForNonExistence(timeout: 3))
+    app.buttons["roundMenuButton"].tap()
+    app.buttons["pauseRound"].tap()
+    app.buttons["myGame"].tap()
+    app.buttons["practiceGoal"].tap()
+    app.buttons["saveGoal"].tap()
+    XCTAssertTrue(app.buttons["practiceGoal"].waitForExistence(timeout: 4))
+    saveScreenshot(app, name: "33-PracticeGoal")
   }
 }

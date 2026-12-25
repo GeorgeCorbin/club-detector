@@ -266,6 +266,25 @@ import Foundation
   static func main() throws {
     try validation()
     try scoring()
+    let r1 = round(
+      "earlier", 10,
+      [hole(1, [shot(1, .approach, -1, clubID: "active", penalties: 1, included: true)])])
+    let r2 = round(
+      "new", 20, [hole(1, [shot(1, .approach, 0.3, clubID: "active", included: false)])])
+    let excluded = round("skip", 21, r1.holes, excluded: true)
+    let progress = GoalProgress(
+      rounds: [r2, excluded, r1], since: Date(timeIntervalSince1970: 20), target: 70)
+    close(progress.improvement, 18)
+    close(progress.gap, -52)
+    close(progress.gain(.approach, in: progress.after), 5.4)
+    precondition(progress.gain(.putting, in: progress.before) == nil)
+    let sorted = GolfHistory(version: 1, clubs: [active], rounds: [r1, excluded, r2], windows: [])
+      .profiles[0]
+    close(sorted.performance(last: 1).mean, 0.3)
+    close(sorted.performance(last: 0).mean, -0.35)
+    precondition(sorted.measured(last: 1)?.count == 1 && sorted.performance(last: 0).count == 2)
+    precondition(
+      GoalProgress(rounds: [r1], since: Date(timeIntervalSince1970: 20), target: 70).gap == nil)
     geometryAndBaseline()
     if let path = CommandLine.arguments.dropFirst().first {
       try audit(GolfHistory.read(Data(contentsOf: URL(fileURLWithPath: path))))

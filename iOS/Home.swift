@@ -106,7 +106,29 @@ struct Home: View {
 
   @State private var directory: [Entry] = []
   @State private var query = ""
-  @State private var browsingAll = false
+  private enum CourseList: String, CaseIterable {
+    case featured = "Featured"
+    case saved = "Saved"
+    case recent = "Recent"
+    case nearby = "Nearby"
+    case nine = "9 holes"
+    case maps = "Maps"
+    case all = "All"
+  }
+  @State private var list: CourseList = .featured
+  @State private var startingHole: Int?
+  @State private var showWarmup = false
+  @State private var nearby: [Entry] = []
+  @AppStorage("practiceSkill") private var practiceSkill = ""
+  private var browsingAll: Bool { list != .featured }
+  private var nearbyKey: String {
+    guard list == .nearby, let fix = gps.fix else { return "" }
+    let c = fix.coordinate
+    return "\(Int(c.latitude * 1000))-\(Int(c.longitude * 1000))-\(directory.count)"
+  }
+  private var suggestedSkill: Skill? {
+    Skill(rawValue: practiceSkill) ?? PlayerReport(library.history.rounds, limit: 10).focus?.skill
+  }
   @State private var selectedEntry: Entry = Home.featured[0]
   @State private var selectedCourseCache: Course? = Home.featured[0].local
   @State private var activeCourse: Course? = nil
@@ -137,11 +159,20 @@ struct Home: View {
       .split(whereSeparator: \.isWhitespace)
       .map { searchKey(String($0)) }
       .filter { !$0.isEmpty }
-    let combined =
-      Self.featured
-      + directory.filter { dir in
-        !Self.featured.contains(where: { $0.id == dir.id })
-      }
+    let combined: [Entry]
+    switch list {
+    case .featured, .all: combined = allCourses
+    case .saved: combined = allCourses.filter { store.savedCourses.contains($0.id) }
+    case .recent:
+      var seen = Set<String>()
+      let ids = ([recentID] + store.rounds.sorted { $0.startedAt > $1.startedAt }.map(\.courseID))
+        .filter { !$0.isEmpty && seen.insert($0).inserted }
+      let items = allCourses.filter { seen.contains($0.id) }
+      combined = ids.compactMap { id in items.first(where: { $0.id == id }) }
+    case .nine: combined = allCourses.filter { $0.holes == 9 }
+    case .maps: combined = Self.featured
+    case .nearby: combined = nearby
+    }
     var seenEmptyNames = Set<String>()
     return Array(
       combined.lazy
@@ -156,12 +187,37 @@ struct Home: View {
     )
   }
 
+  private var allCourses: [Entry] {
+    let featuredIDs = Set(Self.featured.map(\.id))
+    return Self.featured + directory.filter { !featuredIDs.contains($0.id) }
+  }
+
+  private var emptyListText: String {
+    if !query.isEmpty { return "No matches in this list. Try All." }
+    switch list {
+    case .recent: return "Courses appear here after you start a round."
+    case .saved: return "Tap a heart to save a course on this phone."
+    case .nearby:
+      return gps.fix == nil
+        ? "Nearby needs a location. Allow access below or search by name."
+        : "No playable courses within 100 km."
+    default: return "No courses available."
+    }
+  }
+
   private var locationAuthorized: Bool {
     [.authorizedWhenInUse, .authorizedAlways].contains(gps.authorizationStatus)
   }
 
   private var micAuthorized: Bool {
     monitor.micPermission == .granted
+  }
+
+  private var startButtonTitle: String {
+    if !query.isEmpty || browsingAll { return "Choose a course" }
+    if store.openRound(for: selectedEntry.id) != nil { return "Resume round" }
+    if let startingHole { return "Start on Hole \(startingHole)" }
+    return "Start round"
   }
 
   private var teeSummaryText: String {
@@ -186,7 +242,8 @@ struct Home: View {
         exit: {
           activeCourse = nil
           query = ""
-          browsingAll = false
+          list = .featured
+          startingHole = nil
         }
       )
       .id(course.id)
@@ -306,29 +363,10 @@ struct Home: View {
             }
             // Course list
             VStack(alignment: .leading, spacing: 0) {
-              HStack {
-                Text(
-                  !query.isEmpty
-                    ? "Search results"
-                    : (browsingAll ? "All courses" : "Recent & nearby")
-                )
-                .font(Theme.semiBold(18))
-                .foregroundStyle(Theme.ink)
-                Spacer()
-                if browsingAll || !query.isEmpty {
-                  Button("Featured") {
-                    searchFocused = false
-                    query = ""
-                    browsingAll = false
-                  }
-                  .font(Theme.semiBold(15, relativeTo: .subheadline))
-                  .foregroundStyle(Theme.green)
-                  .frame(minHeight: 44)
-                  .buttonStyle(.plain)
-                }
-              }
-              .padding(.bottom, 6)
-
+              FilterChipStrip(
+                options: CourseList.allCases.map { ($0.rawValue, $0) },
+                selection: $list
+              ).padding(.bottom, 6)
               if !query.isEmpty || browsingAll {
                 let results = searchMatches
                 if directory.isEmpty && results.isEmpty {
@@ -336,7 +374,7 @@ struct Home: View {
                     .font(Theme.regular(14))
                     .padding(.vertical, 16)
                 } else if results.isEmpty {
-                  Text("No matching courses found.")
+                  Text(emptyListText)
                     .font(Theme.regular(16))
                     .foregroundStyle(Theme.muted)
                     .padding(.vertical, 16)
@@ -362,7 +400,7 @@ struct Home: View {
                   courseRow(entry)
                 }
                 Button {
-                  browsingAll = true
+                  list = .all
                 } label: {
                   HStack {
                     Text("Browse all offline courses")
@@ -378,7 +416,7 @@ struct Home: View {
               }
             }
 
-            if store.openRound(for: selectedEntry.id) == nil {
+            if query.isEmpty && !browsingAll && store.openRound(for: selectedEntry.id) == nil {
               VStack(alignment: .leading, spacing: 10) {
                 HStack {
                   Text("Round setup")
@@ -417,11 +455,37 @@ struct Home: View {
                   .accessibilityLabel("Tee set, \(teeSummaryText)")
                 }
 
-                YardageSegmentedControl(
-                  label: "Round length",
-                  options: RoundLength.allCases.map { ($0.rawValue, $0) },
-                  selection: $store.roundLength
-                )
+                if selectedEntry.holes >= 18 {
+                  YardageSegmentedControl(
+                    label: "Round length",
+                    options: RoundLength.allCases.map { ($0.rawValue, $0) },
+                    selection: $store.roundLength
+                  )
+                }
+                if let course = selectedCourseCache {
+                  let indices = store.roundLength.activeIndices(for: course.holes.count)
+                  HStack {
+                    Menu {
+                      ForEach(indices, id: \.self) { i in
+                        let n = course.holes[i].number
+                        Button("Hole \(n)") { startingHole = n }
+                      }
+                    } label: {
+                      Label(
+                        "Start on \(startingHole ?? course.holes[indices.lowerBound].number)",
+                        systemImage: "flag"
+                      )
+                      .font(Theme.semiBold(16)).frame(minHeight: 46)
+                    }.accessibilityIdentifier("startingHole")
+                    Spacer()
+                    Button {
+                      showWarmup = true
+                    } label: {
+                      Label("Warm up", systemImage: "figure.golf")
+                        .font(Theme.semiBold(16)).frame(minHeight: 46)
+                    }.accessibilityIdentifier("warmup")
+                  }.tint(Theme.green)
+                }
               }
 
             }
@@ -436,7 +500,7 @@ struct Home: View {
                   Text("Backlog UI components")
                     .font(Theme.semiBold(16))
                     .foregroundStyle(Theme.ink)
-                  Text("Preview upcoming yardage, gapping, replay, and 18Birdies cards")
+                  Text("Try design previews with sample data")
                     .font(Theme.regular(13, relativeTo: .caption))
                     .foregroundStyle(Theme.muted)
                 }
@@ -469,8 +533,8 @@ struct Home: View {
         VStack(spacing: 8) {
           Divider().overlay(Theme.line)
           PrimaryButton(
-            title: store.openRound(for: selectedEntry.id) == nil ? "Start round" : "Resume round",
-            disabled: selectedCourseCache == nil || library.busy
+            title: startButtonTitle,
+            disabled: selectedCourseCache == nil || library.busy || browsingAll || !query.isEmpty
           ) {
             startSelectedCourse()
           }
@@ -496,6 +560,30 @@ struct Home: View {
           }
         #endif
       }
+      .onChange(of: list) { _, _ in limit = 35 }
+      .onChange(of: store.roundLength) { _, _ in startingHole = nil }
+      .task(id: nearbyKey) {
+        guard !nearbyKey.isEmpty, let fix = gps.fix else {
+          nearby = []
+          return
+        }
+        let courses = allCourses
+        let closest = await Task.detached(priority: .userInitiated) {
+          courses.compactMap { item -> (Entry, Double)? in
+            guard item.holes > 0, abs(item.lat - fix.coordinate.latitude) < 1 else { return nil }
+            let distance = fix.distance(from: item.coordinateLocation)
+            return distance <= 100_000 ? (item, distance) : nil
+          }.sorted { $0.1 < $1.1 }.map(\.0)
+        }.value
+        if !Task.isCancelled { nearby = closest }
+      }
+      .sheet(isPresented: $showWarmup) {
+        NavigationStack {
+          GamePage { WarmupPlan(focus: suggestedSkill, tagCount: store.bag.count) }
+            .navigationTitle("Warm up").navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { showWarmup = false } }
+        }.tint(Theme.green).presentationDetents([.medium, .large])
+      }
       .onChange(of: query) { _, _ in
         limit = 35
       }
@@ -520,9 +608,10 @@ struct Home: View {
   }
 
   private var nonFeaturedRecentEntry: Entry? {
-    guard !recentID.isEmpty,
-      !Self.featured.contains(where: { $0.id == recentID })
-    else { return nil }
+    if !selectedEntry.detailed { return selectedEntry }
+    guard !recentID.isEmpty, !Self.featured.contains(where: { $0.id == recentID }) else {
+      return nil
+    }
     return directory.first { $0.id == recentID }
   }
 
@@ -542,11 +631,9 @@ struct Home: View {
       return
     }
     searchFocused = false
-    if selectedEntry.id == entry.id && (!query.isEmpty || browsingAll) {
-      selectedCourseCache = loaded
-      startSelectedCourse()
-      return
-    }
+    if selectedEntry.id != entry.id { startingHole = nil }
+    query = ""
+    list = .featured
     selectedEntry = entry
     selectedCourseCache = loaded
   }
@@ -557,7 +644,7 @@ struct Home: View {
       showingProblem = true
       return
     }
-    guard store.beginSession(course) else {
+    guard store.beginSession(course, startingHole: startingHole) else {
       showingProblem = true
       return
     }
@@ -573,15 +660,15 @@ struct Home: View {
     let parTotal = courseObj?.holes.reduce(0) { $0 + $1.par }
     let distString: String? =
       gps.fix.map { fix in
-        let miles = fix.distance(from: entry.coordinateLocation) / 1609.344
-        return miles < 100 ? String(format: "%.1f mi", miles) : nil
+        let metres = fix.distance(from: entry.coordinateLocation)
+        return store.meters
+          ? String(format: "%.1f km", metres / 1000) : String(format: "%.1f mi", metres / 1609.344)
       } ?? nil
 
     var detailParts: [String] = []
     if let distString { detailParts.append(distString) }
     if entry.detailed {
-      detailParts.append("\((store.openRound(for:entry.id)?.teeSet ?? store.teeSet).rawValue) tees")
-      if let parTotal { detailParts.append("Par \(parTotal)") }
+      detailParts.append("Atlanta · 18 holes · Hazard map")
     } else if entry.holes == 0 {
       detailParts.append("No hole coordinates")
     } else {
@@ -589,49 +676,56 @@ struct Home: View {
       detailParts.append("Green yardages")
     }
 
-    return Button {
-      selectOrOpen(entry)
-    } label: {
-      VStack(spacing: 0) {
-        HStack(spacing: 12) {
-          VStack(alignment: .leading, spacing: 3) {
-            Text(entry.name)
-              .font(Theme.semiBold(17))
-              .foregroundStyle(entry.holes == 0 ? Theme.muted : Theme.ink)
-              .multilineTextAlignment(.leading)
-            Text(detailParts.joined(separator: " · "))
-              .font(Theme.regular(14, relativeTo: .subheadline))
-              .foregroundStyle(Theme.muted)
-              .lineLimit(1)
+    return HStack(spacing: 4) {
+      Button {
+        selectOrOpen(entry)
+      } label: {
+        VStack(spacing: 0) {
+          HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+              Text(entry.name)
+                .font(Theme.semiBold(17))
+                .foregroundStyle(entry.holes == 0 ? Theme.muted : Theme.ink)
+                .multilineTextAlignment(.leading)
+              Text(detailParts.joined(separator: " · "))
+                .font(Theme.regular(14, relativeTo: .subheadline))
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+            }
+            Spacer()
+            if let parTotal {
+              Text("Par \(parTotal)")
+                .font(Theme.condensedScaled(26, relativeTo: .title3))
+                .foregroundStyle(Theme.ink)
+            } else if entry.holes > 0 {
+              Text("\(entry.holes)H")
+                .font(Theme.condensedScaled(26, relativeTo: .title3))
+                .foregroundStyle(Theme.muted)
+            }
+            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+              .font(.system(size: 20, weight: .semibold))
+              .foregroundStyle(isSelected ? Theme.green : Theme.line)
+              .accessibilityHidden(true)
           }
-          Spacer()
-          if let parTotal {
-            Text("Par \(parTotal)")
-              .font(Theme.condensedScaled(26, relativeTo: .title3))
-              .foregroundStyle(Theme.ink)
-          } else if entry.holes > 0 {
-            Text("\(entry.holes)H")
-              .font(Theme.condensedScaled(26, relativeTo: .title3))
-              .foregroundStyle(Theme.muted)
-          }
-          Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-            .font(.system(size: 20, weight: .semibold))
-            .foregroundStyle(isSelected ? Theme.green : Theme.line)
-            .accessibilityHidden(true)
-        }
-        .padding(.vertical, 12)
-        .frame(minHeight: 54)
-        .contentShape(Rectangle())
+          .padding(.vertical, 12)
+          .frame(minHeight: 54)
+          .contentShape(Rectangle())
 
-        Rectangle()
-          .fill(Theme.line)
-          .frame(height: 1)
+          Rectangle()
+            .fill(Theme.line)
+            .frame(height: 1)
+        }
+      }
+      .buttonStyle(.plain)
+      .disabled(entry.holes == 0)
+      .accessibilityIdentifier(entry.id)
+      .accessibilityAddTraits(isSelected ? .isSelected : [])
+      if entry.holes > 0 {
+        CourseHeart(name: entry.name, saved: store.savedCourses.contains(entry.id)) {
+          store.toggleFavorite(entry.id)
+        }.accessibilityIdentifier("favorite." + entry.id)
       }
     }
-    .buttonStyle(.plain)
-    .disabled(entry.holes == 0)
-    .accessibilityIdentifier(entry.id)
-    .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 
   @ViewBuilder

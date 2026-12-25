@@ -33,6 +33,7 @@ private struct ShotReplay: View {
   let meters: Bool
   @State private var index = 0
   @State private var playing = false
+  @State private var doubleSpeed = false
   @State private var zoomed = false
   @Environment(\.scenePhase) private var phase
   private var shots: [PlayShot] { hole.shots }
@@ -113,9 +114,9 @@ private struct ShotReplay: View {
     .foregroundStyle(Theme.ink)
     .onChange(of: phase) { _, new in if new != .active { playing = false } }
     .onDisappear { playing = false }
-    .task(id: playing) {
+    .task(id: [playing, doubleSpeed]) {
       while playing && !Task.isCancelled {
-        do { try await Task.sleep(for: .milliseconds(1600)) } catch { return }
+        do { try await Task.sleep(for: .milliseconds(doubleSpeed ? 800 : 1600)) } catch { return }
         guard playing, !Task.isCancelled else { return }
         if index < shots.count - 1 { index += 1 }
         if index >= shots.count - 1 { playing = false }
@@ -149,6 +150,7 @@ private struct ShotReplay: View {
       )
       .tint(Theme.green)
       .accessibilityLabel("Shot number").accessibilityValue(String(current.number))
+      ReplaySpeedButton(doubleSpeed: $doubleSpeed).padding(.leading, 6)
     }.padding(.leading, 4).padding(.trailing, 14).padding(.vertical, 6)
       .buttonStyle(.borderless)
       .tint(Theme.ink)

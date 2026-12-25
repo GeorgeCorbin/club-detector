@@ -1,3 +1,4 @@
+import AVFAudio
 import SwiftUI
 
 struct RoundSummaryView: View {
@@ -36,6 +37,29 @@ struct RoundSummaryView: View {
       completed += 1
     }
     return (strokes, strokes - par, putts, completed, scheduledIndices.count)
+  }
+
+  private var listeningStatus: some View {
+    let audio = AVAudioSession.sharedInstance()
+    let live = monitor.mode == .roundListening && !monitor.roundPaused && store.autoListeningEnabled
+    let input = live ? audio.currentRoute.inputs.first?.portName : nil
+    let hz = input == nil ? 0 : audio.sampleRate
+    let thermal: String
+    switch ProcessInfo.processInfo.thermalState {
+    case .nominal: thermal = "Nominal"
+    case .fair: thermal = "Fair"
+    case .serious: thermal = "Serious"
+    case .critical: thermal = "Critical"
+    @unknown default: thermal = "Unknown"
+    }
+    let status =
+      !store.autoListeningEnabled
+      ? "Manual" : (monitor.roundPaused ? "Paused" : (input == nil ? "Off" : "Active"))
+    return ListeningHealthCard(
+      status: status, input: input,
+      rate: hz > 0 ? hz.formatted(.number.grouping(.never)) + " Hz" : nil, thermal: thermal,
+      note: monitor.statusNote
+        ?? (hz > 0 && hz != 48000 ? "Club detection needs a 48 kHz microphone input." : nil))
   }
 
   private var headlineScoreText: String {
@@ -250,6 +274,9 @@ struct RoundSummaryView: View {
               )
             }
 
+            DisclosureGroup("Microphone and device") {
+              TimelineView(.periodic(from: .now, by: 5)) { _ in listeningStatus }
+            }.font(Theme.semiBold(16)).tint(Theme.green)
             VStack(alignment: .leading, spacing: 6) {
               Text("Vibration alerts")
                 .font(Theme.regular(14, relativeTo: .subheadline))

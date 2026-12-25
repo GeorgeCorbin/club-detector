@@ -305,36 +305,8 @@ private struct StrategyBar: View {
         Text(units(plan.distance)).font(Theme.condensedScaled(30)).monospacedDigit()
       }
       if !plan.crossings.isEmpty {
-        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-          GridRow {
-            Text("Hazard")
-            Text("Near edge").gridColumnAlignment(.trailing)
-            Text("Far edge").gridColumnAlignment(.trailing)
-          }.font(Theme.regular(14)).foregroundStyle(Theme.muted)
-          ForEach(plan.crossings.indices, id: \.self) { index in
-            let hit = plan.crossings[index]
-            GridRow {
-              HStack {
-                Circle().fill(hit.kind == .bunker ? Theme.mapSand : Theme.mapWater)
-                  .frame(width: 10, height: 10)
-                Text(hit.kind.rawValue)
-              }.frame(maxWidth: .infinity, alignment: .leading)
-              Text(hit.entry == 0 ? (hit.exit == nil ? "Here" : "Inside") : units(hit.entry, .down))
-              Text(hit.exit.map { units($0, .up) } ?? "—")
-            }.font(Theme.semiBold(16)).monospacedDigit()
-          }
-        }
-        if plan.crossings.contains(where: { $0.exit == nil }) {
-          Text("Streams show a mapped centerline. Width is unknown.").font(Theme.regular(14))
-            .foregroundStyle(Theme.muted)
-        }
-        if let limit = plan.layupLimit {
-          Text(
-            "Lay up by " + units(limit, .down) + " to leave " + units(plan.buffer)
-              + " before the first hazard."
-          )
-          .font(Theme.regular(16))
-        }
+        HazardCarryStrip(
+          hits: plan.crossings, layup: plan.layupLimit, buffer: plan.buffer, meters: meters)
       } else {
         Text(
           plan.mapped

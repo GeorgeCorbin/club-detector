@@ -156,6 +156,22 @@ struct ClubPerformance: Identifiable {
     DistanceProfile(uses.filter { $0.included == true }.compactMap(\.sampleYards))
   }
   var gainPerShot: Double? { uses.compactMap(\.sg).mean }
+
+  // Windows are per piece of equipment. Missing measurements cannot consume
+  // a place in a distance window. Performance uses recorded event SG.
+  func measured(last count: Int) -> DistanceProfile? {
+    let values = uses.compactMap { s -> Double? in
+      guard s.included == true, let y = s.sampleYards, y > 0, y < 650 else { return nil }
+      return y
+    }
+    return DistanceProfile(Array(values.prefix(count > 0 ? count : values.count)))
+  }
+
+  func performance(last count: Int) -> (mean: Double?, count: Int) {
+    let values = uses.compactMap(\.sg)
+    let recent = Array(values.prefix(count > 0 ? count : values.count))
+    return (recent.mean, recent.count)
+  }
 }
 extension Array where Element == Double {
   var mean: Double? { isEmpty ? nil : reduce(0, +) / Double(count) }
@@ -265,11 +281,41 @@ struct PlayerReport {
 }
 extension GolfHistory {
   var profiles: [ClubPerformance] {
-    let uses = Dictionary(
-      grouping: rounds.filter { !$0.excluded }.flatMap(\.shots), by: { $0.clubID })
+    // An export may arrive unordered. If any timestamp is missing within a
+    // round, preserve play order for the whole round instead of inventing times.
+    let newestFirst = rounds.filter { !$0.excluded }.sorted { $0.time > $1.time }.flatMap {
+      round -> [PlayShot] in
+      let shots = Array(round.shots.reversed())
+      guard shots.allSatisfy({ $0.time != nil }) else { return shots }
+      return shots.sorted { ($0.time ?? 0) > ($1.time ?? 0) }
+    }
+    let uses = Dictionary(grouping: newestFirst, by: { $0.clubID })
     return clubs.map { ClubPerformance(equipment: $0, uses: uses[$0.id] ?? []) }.sorted {
       if $0.equipment.retired != $1.equipment.retired { return !$0.equipment.retired }
       return ($0.equipment.smart ?? 0) > ($1.equipment.smart ?? 0)
     }
+  }
+}
+
+struct GoalProgress {
+  let before: PlayerReport
+  let after: PlayerReport
+  let scoreTarget: Int
+
+  init(rounds: [PlayRound], since date: Date, target: Int) {
+    before = PlayerReport(rounds.filter { $0.date < date }, limit: 5)
+    after = PlayerReport(rounds.filter { $0.date >= date }, limit: 5)
+    scoreTarget = target
+  }
+
+  var gap: Double? { after.scoring.map { $0 - Double(scoreTarget) } }
+  var improvement: Double? {
+    guard let start = before.scoring, let now = after.scoring else { return nil }
+    return start - now
+  }
+  func gain(_ skill: Skill, in report: PlayerReport) -> Double? {
+    guard let facet = report.facets.first(where: { $0.skill == skill }), !facet.events.isEmpty
+    else { return nil }
+    return report.per18(facet.gain)
   }
 }

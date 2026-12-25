@@ -104,6 +104,22 @@ struct SavedRound: Codable, Identifiable, Equatable {
   var pickups: [Int: Date]?
   var revisions: [SavedRound]?
   var modifiedAt: Date?
+  // Printed number survives a reorder of the layout and is independent of the cursor.
+  var startingHole: Int?
+
+  var playOrder: [Int] {
+    let scheduled = Array(scheduledIndices)
+    guard let number = startingHole, let start = holeNumbers.firstIndex(of: number),
+      scheduledIndices.contains(start)
+    else { return scheduled }
+    return Array(start..<scheduledIndices.upperBound) + Array(scheduledIndices.lowerBound..<start)
+  }
+  func adjacent(to index: Int, offset: Int) -> Int? {
+    let order = playOrder
+    guard let position = order.firstIndex(of: index), order.indices.contains(position + offset)
+    else { return nil }
+    return order[position + offset]
+  }
 
   var snapshot: SavedRound {
     var single = self
@@ -234,6 +250,7 @@ struct SavedRound: Codable, Identifiable, Equatable {
         (0...99).contains(h.strokes) && (0...max(2, h.strokes)).contains(h.putts)
           && (h.strokes == 0 || (h.putts <= h.strokes && scheduledIndices.contains(i)))
       }),
+      startingHole.map(scheduled.contains) ?? true,
       pickups?.keys.allSatisfy(scheduled.contains) ?? true,
       shots.count <= 5000, pending.count <= 5000,
       shots.allSatisfy({ shot in
@@ -458,6 +475,7 @@ final class RoundArchive {
   // no rounds for the course exist in the archive. Keep old defaults intact.
   func legacy(_ fresh: SavedRound, defaults: UserDefaults) throws -> SavedRound? {
     var result = fresh
+    result.startingHole = nil
     let id = fresh.courseID
     let decoder = JSONDecoder()
     if let data = defaults.data(forKey: "scorecard.v2." + id) {

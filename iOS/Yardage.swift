@@ -176,6 +176,8 @@ struct Round: View {
   }
 
   private var scheduled: Range<Int> { store.roundLength.activeIndices(for: course.holes.count) }
+  private var previousIndex: Int? { store.activeRound?.adjacent(to: safeIndex, offset: -1) }
+  private var nextIndex: Int? { store.activeRound?.adjacent(to: safeIndex, offset: 1) }
   private var safeIndex: Int {
     min(max(scheduled.lowerBound, index), scheduled.upperBound - 1)
   }
@@ -418,7 +420,7 @@ struct Round: View {
           holeIndex: idx,
           store: store,
           onSaved: {
-            let next = min(scheduled.upperBound - 1, idx + 1)
+            let next = store.activeRound?.adjacent(to: idx, offset: 1) ?? idx
             index = next
             teeAdvanceHoleIndex = nil
             quickScoreHoleIndex = nil
@@ -485,16 +487,16 @@ struct Round: View {
 
       HStack(spacing: 2) {
         Button {
-          if safeIndex > scheduled.lowerBound { index = safeIndex - 1 }
+          if let previousIndex { index = previousIndex }
         } label: {
           Image(systemName: "chevron.left")
             .font(.system(size: 15, weight: .bold))
-            .foregroundStyle(Theme.ink.opacity(safeIndex == scheduled.lowerBound ? 0.3 : 1))
+            .foregroundStyle(Theme.ink.opacity(previousIndex == nil ? 0.3 : 1))
             .frame(width: 36, height: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(safeIndex == scheduled.lowerBound)
+        .disabled(previousIndex == nil)
         .accessibilityLabel("Previous hole")
 
         Button {
@@ -521,17 +523,17 @@ struct Round: View {
         .gesture(
           DragGesture(minimumDistance: 24)
             .onEnded { value in
-              if value.translation.width < -30 && safeIndex + 1 < scheduled.upperBound {
-                index = safeIndex + 1
-              } else if value.translation.width > 30 && safeIndex > scheduled.lowerBound {
-                index = safeIndex - 1
+              if value.translation.width < -30, let nextIndex {
+                index = nextIndex
+              } else if value.translation.width > 30, let previousIndex {
+                index = previousIndex
               }
             }
         )
 
         Button {
-          if safeIndex + 1 < scheduled.upperBound {
-            index = safeIndex + 1
+          if let nextIndex {
+            index = nextIndex
           } else {
             showingRoundMenu = true
           }
@@ -544,7 +546,7 @@ struct Round: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
-          safeIndex + 1 < scheduled.upperBound ? "Next hole" : "Finish round summary"
+          nextIndex != nil ? "Next hole" : "Finish round summary"
         )
       }
 
@@ -569,22 +571,8 @@ struct Round: View {
     } else if let note = monitor.statusNote, monitor.mode == .idle {
       Text(note).font(Theme.regular(14)).foregroundStyle(Theme.flag)
     }
-    if let savedClub = store.savedToastClub {
-      HStack(spacing: 8) {
-        Image(systemName: "checkmark.circle.fill")
-          .foregroundStyle(Theme.green)
-        Text("Saved \(savedClub)")
-          .font(Theme.semiBold(15, relativeTo: .subheadline))
-          .foregroundStyle(Theme.green)
-        Spacer()
-      }
-      .padding(.horizontal, 14)
-      .padding(.vertical, 10)
-      .background(Theme.greenTint, in: RoundedRectangle(cornerRadius: 12))
-      .overlay(
-        RoundedRectangle(cornerRadius: 12)
-          .strokeBorder(Theme.green, lineWidth: 1)
-      )
+    if let savedClub = store.savedToastClub, store.canUndo {
+      UndoActionBanner(message: "Saved \(savedClub)") { store.undoLastEdit() }
     }
 
     if !store.pendingShots.isEmpty && store.activePendingShotID == nil {
@@ -924,7 +912,7 @@ struct Round: View {
 
   private func evaluateTeeBoxAdvance(fix: CLLocation?, now: Date) {
     guard let fix, ShotFix(fix, at: now, near: hole.green.location) != nil,
-      safeIndex + 1 < scheduled.upperBound,
+      let nextIndex,
       dismissedAdvanceForHole != hole.number
     else {
       nextTeeArrivalDate = nil
@@ -937,11 +925,11 @@ struct Round: View {
     }
     guard visitedCurrentGreen else { return }
 
-    let nextTee = course.holes[safeIndex + 1].tee.location
+    let nextTee = course.holes[nextIndex].tee.location
     if fix.distance(from: nextTee) <= 27.4 {  // 30 yards
       if let arrived = nextTeeArrivalDate {
         if now.timeIntervalSince(arrived) >= 20 {
-          teeAdvanceHoleIndex = safeIndex + 1
+          teeAdvanceHoleIndex = nextIndex
         }
       } else {
         nextTeeArrivalDate = now

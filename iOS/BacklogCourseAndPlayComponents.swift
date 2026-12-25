@@ -290,21 +290,9 @@ struct CourseFacilityCard: View {
                 .font(Theme.condensedScaled(26, relativeTo: .title3))
                 .foregroundStyle(Theme.ink)
 
-              Button {
-                if saved {
-                  favoriteIDs.remove(item.id)
-                } else {
-                  favoriteIDs.insert(item.id)
-                }
-              } label: {
-                Image(systemName: saved ? "heart.fill" : "heart")
-                  .font(.system(size: 18, weight: .semibold))
-                  .foregroundStyle(saved ? Theme.flag : Theme.ink)
-                  .frame(width: 44, height: 44)
-                  .contentShape(Rectangle())
+              CourseHeart(name: item.name, saved: saved) {
+                if saved { favoriteIDs.remove(item.id) } else { favoriteIDs.insert(item.id) }
               }
-              .buttonStyle(.plain)
-              .accessibilityLabel(saved ? "Remove \(item.name) from saved" : "Save \(item.name)")
             }
 
             if item.id == "w34772857" {
@@ -355,16 +343,6 @@ struct CourseFacilityCard: View {
 struct PreRoundWarmupCard: View {
   @State private var startingHole: Int = 1
   @State private var tournamentMode: Bool = false
-  @State private var warmupMinutes: Int = 30
-
-  private var splitText: String {
-    switch warmupMinutes {
-    case 15: return "5m Putting · 5m Wedges · 5m Tee clubs"
-    case 30: return "10m Putting · 10m Wedges/Irons · 10m Woods"
-    default: return "20m Short game · 25m Full bag · 15m Target simulation"
-    }
-  }
-
   var body: some View {
     BacklogSurfaceCard(
       title: "Extended round setup & warm-up",
@@ -393,19 +371,7 @@ struct PreRoundWarmupCard: View {
 
       Divider().overlay(Theme.line)
 
-      VStack(alignment: .leading, spacing: 8) {
-        Text("Range warm-up plan")
-          .font(Theme.semiBold(16))
-          .foregroundStyle(Theme.ink)
-        YardageSegmentedControl(
-          label: "Warm-up duration",
-          options: [("15 min", 15), ("30 min", 30), ("60 min", 60)],
-          selection: $warmupMinutes
-        )
-        Text(splitText)
-          .font(Theme.regular(14, relativeTo: .caption))
-          .foregroundStyle(Theme.muted)
-      }
+      WarmupPlan(focus: .approach, tagCount: 14, preview: true)
     }
   }
 
@@ -517,85 +483,49 @@ struct PlaysLikeYardageCard: View {
 }
 
 struct HazardCarryStrip: View {
-  private struct HazardTarget: Identifiable {
-    let id = UUID()
-    let name: String
-    let kind: String
-    let frontCarry: Int
-    let backClear: Int?
-    let tint: Color
+  let hits: [HazardCrossing]
+  let layup: Double?
+  let buffer: Double
+  let meters: Bool
+  private func distance(_ value: Double, rounding: FloatingPointRoundingRule) -> String {
+    let n = Int((value / (meters ? 1 : 0.9144)).rounded(rounding))
+    return "\(n) \(meters ? "m" : "yd")"
   }
 
-  private let items: [HazardTarget] = [
-    HazardTarget(
-      name: "Creek crossing",
-      kind: "Water",
-      frontCarry: 184,
-      backClear: 196,
-      tint: Theme.mapWater
-    ),
-    HazardTarget(
-      name: "Left fairway bunker",
-      kind: "Sand",
-      frontCarry: 218,
-      backClear: 234,
-      tint: Theme.mapSand
-    ),
-    HazardTarget(
-      name: "100-yard layup",
-      kind: "Fairway",
-      frontCarry: 262,
-      backClear: nil,
-      tint: Theme.mapFairway
-    ),
-  ]
-
   var body: some View {
-    BacklogSurfaceCard(
-      title: "Line-of-play hazards & layups",
-      subtitle: "Polygon intersections for water carries, bunker clears, and layup arcs",
-      badge: "3 targets"
-    ) {
-      VStack(spacing: 0) {
-        ForEach(items) { item in
-          HStack(spacing: 12) {
-            Circle()
-              .fill(item.tint)
-              .frame(width: 14, height: 14)
-              .overlay(Circle().strokeBorder(Theme.ink.opacity(0.35), lineWidth: 1))
-
-            VStack(alignment: .leading, spacing: 2) {
-              Text(item.name)
-                .font(Theme.semiBold(17))
-                .foregroundStyle(Theme.ink)
-              Text(item.backClear == nil ? "Center fairway target" : "\(item.kind) · Front / Clear")
-                .font(Theme.regular(14, relativeTo: .caption))
-                .foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            if let clear = item.backClear {
-              HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("\(item.frontCarry)")
-                  .font(Theme.condensedScaled(26, relativeTo: .title3))
-                  .foregroundStyle(Theme.muted)
-                Text("/")
-                  .font(Theme.regular(16))
-                  .foregroundStyle(Theme.muted)
-                Text("\(clear) yd")
-                  .font(Theme.condensedScaled(30, relativeTo: .title2))
-                  .foregroundStyle(Theme.ink)
-              }
-              .monospacedDigit()
-            } else {
-              Text("\(item.frontCarry) yd")
-                .font(Theme.condensedScaled(30, relativeTo: .title2))
-                .monospacedDigit()
-                .foregroundStyle(Theme.ink)
-            }
+    BacklogSurfaceCard(title: "On your line", subtitle: "Mapped edges · Straight-line distances") {
+      ForEach(hits.indices, id: \.self) { index in
+        let hit = hits[index]
+        HStack(spacing: 9) {
+          Circle().fill(hit.kind == .bunker ? Theme.mapSand : Theme.mapWater)
+            .frame(width: 14, height: 14).overlay(Circle().strokeBorder(Theme.ink.opacity(0.3)))
+          VStack(alignment: .leading, spacing: 3) {
+            Text(hit.kind.rawValue).font(Theme.semiBold(17))
+            Text(hit.exit == nil ? "Centerline only" : "Near / far edge").font(Theme.regular(14))
+              .foregroundStyle(Theme.muted)
           }
-          .frame(minHeight: 54)
-          Rectangle().fill(Theme.line).frame(height: 1)
-        }
+          Spacer(minLength: 0)
+          HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(
+              hit.entry == 0
+                ? (hit.exit == nil ? "Here" : "Inside") : distance(hit.entry, rounding: .down)
+            )
+            .font(Theme.condensedScaled(23)).foregroundStyle(Theme.muted)
+            if let exit = hit.exit {
+              Text("/").font(Theme.regular(15)).foregroundStyle(Theme.muted)
+              Text(distance(exit, rounding: .up)).font(Theme.condensedScaled(27))
+            }
+          }.monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+        }.frame(minHeight: 46)
+        if index + 1 < hits.count { Divider() }
+      }
+      if let layup {
+        GameLine("Lay up by", distance(layup, rounding: .down))
+        Text("Leaves a \(distance(buffer, rounding: .down)) buffer before the first hazard.")
+          .font(Theme.regular(14)).foregroundStyle(Theme.muted)
+      }
+      if hits.contains(where: { $0.exit == nil }) {
+        Text("Stream width is unknown.").font(Theme.regular(14)).foregroundStyle(Theme.flag)
       }
     }
   }
@@ -673,14 +603,6 @@ struct GreenTargetCalibrationCard: View {
 // MARK: - 3. Shot Rules, Lies, Hole-Out Finish & Relative-to-Par Quick Entry
 
 struct ShotRuleAndLieCard: View {
-  enum Lie: String, CaseIterable {
-    case tee = "Tee"
-    case fairway = "Fairway"
-    case rough = "Rough"
-    case sand = "Sand"
-    case green = "Green"
-  }
-
   enum RuleTag: String, CaseIterable {
     case penalty = "Penalty (+1)"
     case recovery = "Chip / recovery"
@@ -689,7 +611,7 @@ struct ShotRuleAndLieCard: View {
     case pickup = "Pickup"
   }
 
-  @State private var selectedLie: Lie = .fairway
+  @State private var selectedLie: String? = "fairway"
   @State private var activeTags: Set<RuleTag> = []
   @State private var holeFinished: Bool = false
   @State private var undoMessage: String? = nil
@@ -704,30 +626,7 @@ struct ShotRuleAndLieCard: View {
         Text("Lie")
           .font(Theme.regular(14, relativeTo: .caption))
           .foregroundStyle(Theme.muted)
-        HStack(spacing: 6) {
-          ForEach(Lie.allCases, id: \.self) { item in
-            let active = selectedLie == item
-            Button {
-              selectedLie = item
-            } label: {
-              Text(item.rawValue)
-                .font(Theme.semiBold(14, relativeTo: .caption))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .foregroundStyle(active ? Theme.paper : Theme.ink)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background(
-                  active ? Theme.ink : Theme.paper,
-                  in: RoundedRectangle(cornerRadius: 9)
-                )
-                .overlay(
-                  RoundedRectangle(cornerRadius: 9)
-                    .strokeBorder(Theme.ink, lineWidth: active ? 0 : 1.5)
-                )
-            }
-            .buttonStyle(.plain)
-          }
-        }
+        LieSelector(selectedLie: $selectedLie)
       }
 
       VStack(alignment: .leading, spacing: 8) {
@@ -836,7 +735,7 @@ struct UndoActionBanner: View {
         .font(Theme.semiBold(15, relativeTo: .subheadline))
         .foregroundStyle(Theme.paper)
         .padding(.horizontal, 12)
-        .frame(minHeight: 36)
+        .frame(minHeight: 44)
         .background(Theme.paper.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
         .buttonStyle(.plain)
         .accessibilityIdentifier("undoActionButton")
@@ -966,5 +865,101 @@ struct QuickScoreGrid: View {
       }
     }
 
+  }
+}
+
+struct CourseHeart: View {
+  let name: String
+  let saved: Bool
+  let toggle: () -> Void
+  var body: some View {
+    Button(action: toggle) {
+      Image(systemName: saved ? "heart.fill" : "heart")
+        .font(.system(size: 18, weight: .semibold))
+        .foregroundStyle(saved ? Theme.flag : Theme.muted)
+        .frame(width: 44, height: 44).contentShape(Rectangle())
+    }.buttonStyle(.plain)
+      .accessibilityLabel(saved ? "Remove \(name) from saved" : "Save \(name)")
+      .accessibilityAddTraits(saved ? .isSelected : [])
+  }
+}
+
+struct WarmupPlan: View {
+  let focus: Skill?
+  let tagCount: Int
+  var preview = false
+  @AppStorage("warmupMinutes") private var savedMinutes = 30
+  @State private var previewMinutes = 30
+  var body: some View {
+    let duration = preview ? $previewMinutes : $savedMinutes
+    let minutes = duration.wrappedValue
+    let skills = Skill.allCases
+    let base = minutes / (focus == nil ? 4 : 5)
+    BacklogSurfaceCard(
+      title: "Range warm-up",
+      subtitle: focus.map { "Extra time for \($0.label.lowercased())" } ?? "A balanced session"
+    ) {
+      YardageSegmentedControl(
+        label: "Warm-up duration", options: [("15 min", 15), ("30 min", 30), ("60 min", 60)],
+        selection: duration)
+      ForEach(skills.indices.reversed(), id: \.self) { i in
+        let skill = skills[i]
+        let value =
+          focus == skill ? minutes - 3 * base : base + (focus == nil && i < minutes % 4 ? 1 : 0)
+        HStack {
+          Text(skill.label).font(Theme.semiBold(16)).frame(width: 88, alignment: .leading)
+          GeometryReader { g in
+            Capsule().fill(focus == skill ? Theme.green : Theme.line)
+              .frame(width: g.size.width * Double(value) / Double(minutes) * 2)
+          }.frame(height: 10)
+          Text("\(value) min").font(Theme.semiBold(16)).monospacedDigit().frame(
+            width: 60, alignment: .trailing)
+        }
+      }
+      Text(
+        "\(tagCount) registered sensors · Keep the phone’s microphone clear in your front pocket during play."
+      ).font(Theme.regular(14)).foregroundStyle(Theme.muted)
+    }
+  }
+}
+
+struct LieSelector: View {
+  enum Lie: String, CaseIterable {
+    case tee = "Tee"
+    case fairway = "Fairway"
+    case rough = "Rough"
+    case sand = "Sand"
+    case green = "Green"
+  }
+
+  @Binding var selectedLie: String?
+  var body: some View {
+    HStack(spacing: 6) {
+      ForEach(Lie.allCases, id: \.self) { item in
+        let active = selectedLie == item.rawValue.lowercased()
+        Button {
+          selectedLie = active ? nil : item.rawValue.lowercased()
+        } label: {
+          Text(item.rawValue)
+            .font(Theme.semiBold(14, relativeTo: .caption))
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .foregroundStyle(active ? Theme.paper : Theme.ink)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(
+              active ? Theme.ink : Theme.paper,
+              in: RoundedRectangle(cornerRadius: 9)
+            )
+            .overlay(
+              RoundedRectangle(cornerRadius: 9)
+                .strokeBorder(Theme.ink, lineWidth: active ? 0 : 1.5)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.rawValue + " lie")
+        .accessibilityIdentifier("lie." + item.rawValue.lowercased())
+        .accessibilityAddTraits(active ? .isSelected : [])
+      }
+    }
   }
 }

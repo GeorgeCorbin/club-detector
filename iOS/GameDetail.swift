@@ -180,28 +180,8 @@ struct ClubPanel: View {
   let profiles: [ClubPerformance]
   let local: [String: DistanceProfile]
   let meters: Bool
-  @State private var mode = 0
   var body: some View {
-    let active = profiles.filter { !$0.equipment.retired }
-    let retired = profiles.filter { $0.equipment.retired }
-    if !active.isEmpty {
-      YardageSegmentedControl(
-        label: "Club view", options: [("Smart", 0), ("Measured", 1), ("SG / shot", 2)],
-        selection: $mode)
-      Text(
-        [
-          "Published Arccos distances and ranges. Select a club for the different samples.",
-          "Median total distance and middle 50% of included shots. At least five are required for course suggestions.",
-          "Published Arccos gain per shot. Each club has its own sample.",
-        ][mode]
-      ).foregroundStyle(Theme.muted)
-      ForEach(active) { profile in link(profile) }
-      if !retired.isEmpty {
-        DisclosureGroup("Retired equipment · \(retired.count)") {
-          ForEach(retired) { profile in link(profile) }
-        }.font(Theme.semiBold(18))
-      }
-    }
+    if !profiles.isEmpty { ClubGappingChartCard(profiles: profiles, meters: meters) }
     if !local.isEmpty {
       GameCard("Yardage totals") {
         ForEach(local.keys.sorted(), id: \.self) { name in
@@ -213,7 +193,7 @@ struct ClubPanel: View {
           "Five eligible Yardage measurements replace an imported suggestion with the same club name."
         ).foregroundStyle(Theme.muted)
       }
-    } else if active.isEmpty {
+    } else if profiles.isEmpty {
       ContentUnavailableView(
         "No club data", systemImage: "figure.golf",
         description: Text("Import your Arccos snapshot or finish a round with measured full shots.")
@@ -221,53 +201,6 @@ struct ClubPanel: View {
     }
   }
 
-  private func link(_ profile: ClubPerformance) -> some View {
-    let club = profile.equipment
-    let measure = profile.measured
-    let typical = mode == 0 ? club.smart : measure?.median
-    let low = mode == 0 ? club.low : measure?.low
-    let high = mode == 0 ? club.high : measure?.high
-    let count = mode == 2 ? club.sgCount : measure?.count
-    return NavigationLink {
-      EquipmentReview(profile: profile, meters: meters)
-    } label: {
-      VStack(alignment: .leading, spacing: 6) {
-        HStack {
-          Text(club.name).font(Theme.semiBold(18))
-          Spacer()
-          Text(
-            mode == 2
-              ? strokeText(club.sg, digits: 3, signed: true) : golfDistance(typical, meters: meters)
-          ).font(Theme.condensedScaled(24))
-          Image(systemName: "chevron.right").font(.caption)
-        }
-        if mode != 2, let typical {
-          GeometryReader { geo in
-            let scale = geo.size.width / max(300, high ?? typical)
-            ZStack(alignment: .leading) {
-              Capsule().fill(Theme.line).frame(height: 6)
-              Capsule().fill(Theme.green.opacity(0.36)).frame(width: typical * scale, height: 6)
-              if let low, let high {
-                Capsule().fill(Theme.green).frame(width: max(2, (high - low) * scale), height: 10)
-                  .offset(x: low * scale)
-              }
-              Circle().fill(Theme.ink).frame(width: 12, height: 12).offset(
-                x: max(0, typical * scale - 6))
-            }
-          }.frame(height: 12)
-        }
-        HStack {
-          Text(club.model ?? club.make ?? "Equipment \(club.id)").lineLimit(1)
-          Spacer()
-          if mode != 2, let low, let high {
-            Text(golfDistance(low, meters: meters) + " – " + golfDistance(high, meters: meters))
-          } else if let count {
-            Text("\(count) shots")
-          }
-        }.font(Theme.regular(14)).foregroundStyle(Theme.muted)
-      }.padding(.vertical, 4).contentShape(Rectangle())
-    }.buttonStyle(.plain).accessibilityIdentifier("equipment." + club.id)
-  }
 }
 struct EquipmentReview: View {
   let profile: ClubPerformance
