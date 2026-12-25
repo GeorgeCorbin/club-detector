@@ -1,10 +1,10 @@
 # Club Detector
 
-Private golf tracking prototype. The Mac app recognizes two calibrated acoustic tags. A separate decoder studies tag transmissions, and an offline course tool estimates distances from supplied coordinates. The [iPhone yardage app](docs/atlanta.md) follows the [Yardage UI design spec](docs/ui-design-spec.md): sun-readable light Paper/Ink theme, Barlow typography, single-screen round setup, 54 detailed Atlanta hole maps with tap-to-measure and shot trails, acoustic shot confirmation sheets with pending-shot protection, Front/Back 9 scorecard steppers, three-reading guided sensor registration, and developer ultrasonic diagnostics.
+Yardage is a private iPhone golf tracker. Find a course, drag a target on the hole map and open **Shot plan** to check both distances, mapped hazards and club options. The three detailed Atlanta courses cover 54 holes. Track a round manually or review acoustic detections, correct shots, save an unfinished round and return to it later.
 
-**[Yardage UI design spec & open questions](docs/ui-design-spec.md)** · **[Development checklist](ROADMAP.md)** · **[Coverage and yardage design](docs/course-data.md)**
+**My game** lets you review finished scorecards, replay shots, study scoring trends and compare clubs and courses. You can import a converted Arccos export locally. The app keeps those rounds separate from Yardage scorecards. Read the [My game and history guide](docs/player-history.md) for import, backup, calculation and coverage details.
 
-[Arccos and 18Birdies feature inventory](docs/recording-backlog.md)
+**[Prioritized roadmap](ROADMAP.md)** · **[iPhone setup and first round](docs/atlanta.md)** · **[Design spec](docs/ui-design-spec.md)** · **[Course data](docs/course-data.md)** · **[Arccos and 18Birdies feature inventory](docs/recording-backlog.md)**
 
 ## Run the Mac detector
 

@@ -98,6 +98,9 @@ struct Home: View {
 
   @ObservedObject var store: RoundStore
   @ObservedObject var monitor: AcousticMonitor
+  @StateObject private var library = HistoryLibrary()
+  @State private var showGame = false
+  @State private var playingClubs = [StrategyClub]()
   @StateObject private var gps = GPS()
 
   @State private var directory: [Entry] = []
@@ -127,13 +130,16 @@ struct Home: View {
   }
 
   private var searchMatches: [Entry] {
-    let terms = query
+    let terms =
+      query
       .split(whereSeparator: \.isWhitespace)
       .map { searchKey(String($0)) }
       .filter { !$0.isEmpty }
-    let combined = Self.featured + directory.filter { dir in
-      !Self.featured.contains(where: { $0.id == dir.id })
-    }
+    let combined =
+      Self.featured
+      + directory.filter { dir in
+        !Self.featured.contains(where: { $0.id == dir.id })
+      }
     var seenEmptyNames = Set<String>()
     return Array(
       combined.lazy
@@ -161,7 +167,10 @@ struct Home: View {
       return "\(store.teeSet.rawValue) tees"
     }
     let layout = Layout.all[course.id]
-    let total = store.courseTotalMeters(course, layout: layout, tee: store.teeSet)
+    let indices = store.roundLength.activeIndices(for: course.holes.count)
+    let total = indices.reduce(0.0) {
+      $0 + store.holeLengthMeters(course.holes[$1], layout: layout, tee: store.teeSet)
+    }
     return "\(store.teeSet.rawValue) · \(store.formatDistanceWithUnit(total))"
   }
 
@@ -171,6 +180,7 @@ struct Home: View {
         course: course,
         store: store,
         monitor: monitor,
+        clubs: playingClubs,
         exit: {
           activeCourse = nil
           query = ""
@@ -184,9 +194,18 @@ struct Home: View {
           // Header
           HStack(alignment: .center) {
             Text("Start round")
-              .font(Theme.condensedScaled(44, relativeTo: .largeTitle))
+              .font(Theme.condensedScaled(40, relativeTo: .largeTitle)).minimumScaleFactor(0.65)
+              .lineLimit(1)
               .foregroundStyle(Theme.ink)
-            Spacer()
+            Spacer(minLength: 2)
+            Button {
+              showGame = true
+            } label: {
+              Label("My game", systemImage: "chart.bar.fill")
+                .font(Theme.semiBold(15)).fixedSize()
+                .padding(.horizontal, 10).frame(minHeight: 44)
+                .foregroundStyle(Theme.paper).background(Theme.green, in: Capsule())
+            }.buttonStyle(.plain).accessibilityIdentifier("myGame")
             Button {
               showingBag = true
             } label: {
@@ -252,6 +271,37 @@ struct Home: View {
 
         ScrollView {
           VStack(alignment: .leading, spacing: 18) {
+            if let error = store.storageError ?? library.issue {
+              Text(error).font(Theme.regular(15)).foregroundStyle(Theme.flag)
+            }
+            if query.isEmpty && !browsingAll {
+              ForEach(store.rounds.filter { $0.finishedAt == nil }) { saved in
+                Button {
+                  if let entry = (Self.featured + directory).first(where: {
+                    $0.id == saved.courseID
+                  }), let loaded = entry.read() {
+                    selectedEntry = entry
+                    selectedCourseCache = loaded
+                    startSelectedCourse(loaded)
+                  } else {
+                    showingProblem = true
+                  }
+                } label: {
+                  HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                      Text(saved.courseName).font(Theme.semiBold(17))
+                      Text(
+                        "\(saved.playedCount) scored · \(saved.strokes) strokes · \(saved.pending.count) pending"
+                      ).font(Theme.regular(14))
+                    }
+                    Spacer()
+                    Text("Resume H\(saved.holeNumbers[saved.currentIndex])").font(
+                      Theme.semiBold(16))
+                  }.padding(14).foregroundStyle(Theme.green).background(
+                    Theme.greenTint, in: RoundedRectangle(cornerRadius: 14))
+                }.buttonStyle(.plain).accessibilityIdentifier("resume." + saved.courseID)
+              }
+            }
             // Course list
             VStack(alignment: .leading, spacing: 0) {
               HStack {
@@ -326,52 +376,53 @@ struct Home: View {
               }
             }
 
-            // Setup strip: Tees & Round length
-            VStack(alignment: .leading, spacing: 10) {
-              HStack {
-                Text("Round setup")
-                  .font(Theme.semiBold(18))
-                  .foregroundStyle(Theme.ink)
-                Spacer()
-                Menu {
-                  ForEach(TeeSet.allCases, id: \.self) { tee in
-                    Button {
-                      store.teeSet = tee
-                    } label: {
-                      HStack {
-                        Text(tee.rawValue)
-                        if store.teeSet == tee {
-                          Image(systemName: "checkmark")
+            if store.openRound(for: selectedEntry.id) == nil {
+              VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                  Text("Round setup")
+                    .font(Theme.semiBold(18))
+                    .foregroundStyle(Theme.ink)
+                  Spacer()
+                  Menu {
+                    ForEach(TeeSet.allCases, id: \.self) { tee in
+                      Button {
+                        store.teeSet = tee
+                      } label: {
+                        HStack {
+                          Text(tee.rawValue)
+                          if store.teeSet == tee {
+                            Image(systemName: "checkmark")
+                          }
                         }
                       }
                     }
+                  } label: {
+                    HStack(spacing: 6) {
+                      Text(teeSummaryText)
+                        .font(Theme.semiBold(15, relativeTo: .subheadline))
+                        .foregroundStyle(Theme.ink)
+                      Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.muted)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(
+                      RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(Theme.line, lineWidth: 1.5)
+                    )
                   }
-                } label: {
-                  HStack(spacing: 6) {
-                    Text(teeSummaryText)
-                      .font(Theme.semiBold(15, relativeTo: .subheadline))
-                      .foregroundStyle(Theme.ink)
-                    Image(systemName: "chevron.up.chevron.down")
-                      .font(.system(size: 12, weight: .semibold))
-                      .foregroundStyle(Theme.muted)
-                  }
-                  .padding(.horizontal, 12)
-                  .frame(minHeight: 44)
-                  .background(
-                    RoundedRectangle(cornerRadius: 10)
-                      .strokeBorder(Theme.line, lineWidth: 1.5)
-                  )
+                  .accessibilityLabel("Tee set, \(teeSummaryText)")
                 }
-                .accessibilityLabel("Tee set, \(teeSummaryText)")
+
+                YardageSegmentedControl(
+                  label: "Round length",
+                  options: RoundLength.allCases.map { ($0.rawValue, $0) },
+                  selection: $store.roundLength
+                )
               }
 
-              YardageSegmentedControl(
-                label: "Round length",
-                options: RoundLength.allCases.map { ($0.rawValue, $0) },
-                selection: $store.roundLength
-              )
             }
-
             // Readiness check
             readinessSection
 
@@ -392,8 +443,8 @@ struct Home: View {
         VStack(spacing: 8) {
           Divider().overlay(Theme.line)
           PrimaryButton(
-            title: "Start round",
-            disabled: selectedCourseCache == nil
+            title: store.openRound(for: selectedEntry.id) == nil ? "Start round" : "Resume round",
+            disabled: selectedCourseCache == nil || library.busy
           ) {
             startSelectedCourse()
           }
@@ -423,7 +474,9 @@ struct Home: View {
           restoreInitialSelection()
         }
       }
-      .alert("Course data unavailable", isPresented: $showingProblem) {
+      .task { await library.load() }
+      .sheet(isPresented: $showGame) { GameHub(store: store, library: library) }
+      .alert(store.storageError ?? "Course data unavailable", isPresented: $showingProblem) {
         Button("OK", role: .cancel) {}
       }
       .sheet(isPresented: $showingBag) {
@@ -464,17 +517,19 @@ struct Home: View {
     selectedCourseCache = loaded
   }
 
-  private func startSelectedCourse() {
-    guard let course = selectedCourseCache ?? selectedEntry.read() else {
+  private func startSelectedCourse(_ chosen: Course? = nil) {
+    guard !library.busy else { return }
+    guard let course = chosen ?? selectedCourseCache ?? selectedEntry.read() else {
       showingProblem = true
       return
     }
+    guard store.beginSession(course) else {
+      showingProblem = true
+      return
+    }
+    playingClubs = ClubGuide.suggestions(library.profiles, local: ClubGuide.local(store.rounds))
     gps.toggle(false)
     recentID = course.id
-    store.loadCourseStateIfNeeded(course)
-    let startIdx = store.roundLength.startingIndex(for: course.holes.count)
-    UserDefaults.standard.set(startIdx, forKey: "last." + course.id)
-    store.beginSession(course)
     activeCourse = course
   }
 
@@ -482,15 +537,16 @@ struct Home: View {
     let isSelected = selectedEntry.id == entry.id
     let courseObj = entry.local ?? (isSelected ? selectedCourseCache : nil)
     let parTotal = courseObj?.holes.reduce(0) { $0 + $1.par }
-    let distString: String? = gps.fix.map { fix in
-      let miles = fix.distance(from: entry.coordinateLocation) / 1609.344
-      return miles < 100 ? String(format: "%.1f mi", miles) : nil
-    } ?? nil
+    let distString: String? =
+      gps.fix.map { fix in
+        let miles = fix.distance(from: entry.coordinateLocation) / 1609.344
+        return miles < 100 ? String(format: "%.1f mi", miles) : nil
+      } ?? nil
 
     var detailParts: [String] = []
     if let distString { detailParts.append(distString) }
     if entry.detailed {
-      detailParts.append("\(store.teeSet.rawValue) tees")
+      detailParts.append("\((store.openRound(for:entry.id)?.teeSet ?? store.teeSet).rawValue) tees")
       if let parTotal { detailParts.append("Par \(parTotal)") }
     } else if entry.holes == 0 {
       detailParts.append("No hole coordinates")

@@ -11,6 +11,7 @@
 		1785F97B9F6B59F0205F3F5A /* Card.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1126871CA99AFA2AD629EB6 /* Card.swift */; };
 		179243A7DFFABE8F0D6A0061 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A7E5502E1FEA6271EC57709D /* Foundation.framework */; };
 		2A6C47A71CEFE55BBA339813 /* Courses.tsv in Resources */ = {isa = PBXBuildFile; fileRef = 554DCF46E1AD9456F738A159 /* Courses.tsv */; };
+		2DDBBB87A9427336E8C690E2 /* HistoryLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 993ABF63EA759D081D02ED81 /* HistoryLibrary.swift */; };
 		31A10001AA00000000000001 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31A20001AA00000000000001 /* Theme.swift */; };
 		31A10002AA00000000000002 /* RoundStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31A20002AA00000000000002 /* RoundStore.swift */; };
 		31A10003AA00000000000003 /* AcousticMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31A20003AA00000000000003 /* AcousticMonitor.swift */; };
@@ -19,17 +20,26 @@
 		31A10006AA00000000000006 /* Barlow-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 31A20006AA00000000000006 /* Barlow-Regular.ttf */; };
 		31A10007AA00000000000007 /* Barlow-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 31A20007AA00000000000007 /* Barlow-SemiBold.ttf */; };
 		31A10008AA00000000000008 /* BarlowCondensed-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 31A20008AA00000000000008 /* BarlowCondensed-Bold.ttf */; };
+		451D523C314766A1528849B9 /* Strategy.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE2A2567F265C47907F1308A /* Strategy.swift */; };
+		54ED000402D044298AD2B828 /* GameHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0F6030374496C65265E50BB /* GameHub.swift */; };
 		5989E5938FF0D0B1C60270B6 /* Bag.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99640CDB6CFC9A38A2DD3F96 /* Bag.swift */; };
 		59F703BF4F99F40D7545942F /* Atlanta.json in Resources */ = {isa = PBXBuildFile; fileRef = 6A7AE9B4A5E2360FF77C6257 /* Atlanta.json */; };
+		6BEAD570B04E2FEE4BB0DC8F /* HistoryBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4306B999DCE14A5A5975B9B /* HistoryBridge.swift */; };
+		752B1787CD9C255B84A9FB29 /* RoundArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB5EB7032E8214ABC893C688 /* RoundArchive.swift */; };
 		7909A969D8CCED733720CFAF /* Signature.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4E6E73BA2584D6CDD9D52E5 /* Signature.swift */; };
+		7DC3636F703E9BFBC8201204 /* Analysis.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F3BC627AC9C2CCAD15FFE50 /* Analysis.swift */; };
 		889A04398D8C1ECB00BA8FFB /* Courses.pack in Resources */ = {isa = PBXBuildFile; fileRef = 4571DEA0BF79AE5427BDB7D4 /* Courses.pack */; };
+		89CA7DB018BE5EB81BCC86D6 /* HoleReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17F3BE9CB02F1D6EE3ADA68 /* HoleReview.swift */; };
 		929E2140B571B3E224A37550 /* Home.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3F961BCE2FFC074BB8A91A /* Home.swift */; };
+		9A2848F6B3FFC0E5D8FB01F5 /* GameDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83E2A9D636ADE25DB068783E /* GameDetail.swift */; };
 		A35AA057B43B15F20ADBE2B1 /* Map.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35677C7EEA1E5FE0B62A5CC1 /* Map.swift */; };
 		ADECA85903F4E56B622D018C /* Geometry.json in Resources */ = {isa = PBXBuildFile; fileRef = F2F5EB6F432B0E3DBF2F9A65 /* Geometry.json */; };
 		AF7C0D24EFB4CE8FBB846688 /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4FBEBA872EDB968F93B31EB /* Engine.swift */; };
+		BCD593F7B01A9A706FEC2C6C /* PlayerPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDBD1EC77498332C36926FC5 /* PlayerPanel.swift */; };
 		C74DD835C487F097898787A7 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A7E5502E1FEA6271EC57709D /* Foundation.framework */; };
 		E67E70EA72739C8A2164DAFB /* Tracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3446DD8CD2BB32C7FC8279D5 /* Tracker.swift */; };
 		E95F6D91B6FC7FFE8BA44629 /* YardageUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AF75846FE9EEEE51FAA5683 /* YardageUI.swift */; };
+		FD6226FDBD932C079FE63995 /* Performance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 118A838BB9B1501E75896943 /* Performance.swift */; };
 		FE96469D52B27A174B1B7C10 /* Yardage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42A8F120FBBDA3673BA92D4F /* Yardage.swift */; };
 /* End PBXBuildFile section */
 
@@ -44,8 +54,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		118A838BB9B1501E75896943 /* Performance.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Performance.swift; sourceTree = "<group>"; };
 		1AF75846FE9EEEE51FAA5683 /* YardageUI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = YardageUI.swift; path = Tests/YardageUI.swift; sourceTree = "<group>"; };
-		3446DD8CD2BB32C7FC8279D5 /* Tracker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Tracker.swift; sourceTree = "<group>"; };
 		31A20001AA00000000000001 /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		31A20002AA00000000000002 /* RoundStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RoundStore.swift; sourceTree = "<group>"; };
 		31A20003AA00000000000003 /* AcousticMonitor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AcousticMonitor.swift; sourceTree = "<group>"; };
@@ -54,6 +64,7 @@
 		31A20006AA00000000000006 /* Barlow-Regular.ttf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = "Barlow-Regular.ttf"; path = "Fonts/Barlow-Regular.ttf"; sourceTree = "<group>"; };
 		31A20007AA00000000000007 /* Barlow-SemiBold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = "Barlow-SemiBold.ttf"; path = "Fonts/Barlow-SemiBold.ttf"; sourceTree = "<group>"; };
 		31A20008AA00000000000008 /* BarlowCondensed-Bold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = "BarlowCondensed-Bold.ttf"; path = "Fonts/BarlowCondensed-Bold.ttf"; sourceTree = "<group>"; };
+		3446DD8CD2BB32C7FC8279D5 /* Tracker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Tracker.swift; sourceTree = "<group>"; };
 		34483675E25FC7C55F6954E7 /* Yardage.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Yardage.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		35677C7EEA1E5FE0B62A5CC1 /* Map.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Map.swift; sourceTree = "<group>"; };
 		42A8F120FBBDA3673BA92D4F /* Yardage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Yardage.swift; sourceTree = "<group>"; };
@@ -61,12 +72,21 @@
 		554DCF46E1AD9456F738A159 /* Courses.tsv */ = {isa = PBXFileReference; includeInIndex = 1; path = Courses.tsv; sourceTree = "<group>"; };
 		5A49EE5FBC1C86D21A0F2D11 /* Spectrum.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Spectrum.swift; sourceTree = "<group>"; };
 		6A7AE9B4A5E2360FF77C6257 /* Atlanta.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Atlanta.json; sourceTree = "<group>"; };
+		7F3BC627AC9C2CCAD15FFE50 /* Analysis.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Analysis.swift; sourceTree = "<group>"; };
+		83E2A9D636ADE25DB068783E /* GameDetail.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GameDetail.swift; sourceTree = "<group>"; };
 		980CDF9021F830C8F7386C7A /* YardageUI.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = YardageUI.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		993ABF63EA759D081D02ED81 /* HistoryLibrary.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HistoryLibrary.swift; sourceTree = "<group>"; };
 		99640CDB6CFC9A38A2DD3F96 /* Bag.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Bag.swift; sourceTree = "<group>"; };
 		A1126871CA99AFA2AD629EB6 /* Card.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Card.swift; sourceTree = "<group>"; };
+		A17F3BE9CB02F1D6EE3ADA68 /* HoleReview.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HoleReview.swift; sourceTree = "<group>"; };
 		A7E5502E1FEA6271EC57709D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		AE2A2567F265C47907F1308A /* Strategy.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Strategy.swift; sourceTree = "<group>"; };
+		B4306B999DCE14A5A5975B9B /* HistoryBridge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HistoryBridge.swift; sourceTree = "<group>"; };
+		BDBD1EC77498332C36926FC5 /* PlayerPanel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlayerPanel.swift; sourceTree = "<group>"; };
+		C0F6030374496C65265E50BB /* GameHub.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GameHub.swift; sourceTree = "<group>"; };
 		C4E6E73BA2584D6CDD9D52E5 /* Signature.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Signature.swift; sourceTree = "<group>"; };
 		CF3F961BCE2FFC074BB8A91A /* Home.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Home.swift; sourceTree = "<group>"; };
+		EB5EB7032E8214ABC893C688 /* RoundArchive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RoundArchive.swift; sourceTree = "<group>"; };
 		F2F5EB6F432B0E3DBF2F9A65 /* Geometry.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Geometry.json; sourceTree = "<group>"; };
 		F4FBEBA872EDB968F93B31EB /* Engine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -150,6 +170,16 @@
 				F4FBEBA872EDB968F93B31EB /* Engine.swift */,
 				3446DD8CD2BB32C7FC8279D5 /* Tracker.swift */,
 				5A49EE5FBC1C86D21A0F2D11 /* Spectrum.swift */,
+				7F3BC627AC9C2CCAD15FFE50 /* Analysis.swift */,
+				118A838BB9B1501E75896943 /* Performance.swift */,
+				B4306B999DCE14A5A5975B9B /* HistoryBridge.swift */,
+				993ABF63EA759D081D02ED81 /* HistoryLibrary.swift */,
+				C0F6030374496C65265E50BB /* GameHub.swift */,
+				BDBD1EC77498332C36926FC5 /* PlayerPanel.swift */,
+				83E2A9D636ADE25DB068783E /* GameDetail.swift */,
+				EB5EB7032E8214ABC893C688 /* RoundArchive.swift */,
+				AE2A2567F265C47907F1308A /* Strategy.swift */,
+				A17F3BE9CB02F1D6EE3ADA68 /* HoleReview.swift */,
 			);
 			name = iOS;
 			path = iOS;
@@ -266,6 +296,16 @@
 				31A10003AA00000000000003 /* AcousticMonitor.swift in Sources */,
 				31A10004AA00000000000004 /* ShotSheets.swift in Sources */,
 				31A10005AA00000000000005 /* RoundSummary.swift in Sources */,
+				7DC3636F703E9BFBC8201204 /* Analysis.swift in Sources */,
+				FD6226FDBD932C079FE63995 /* Performance.swift in Sources */,
+				6BEAD570B04E2FEE4BB0DC8F /* HistoryBridge.swift in Sources */,
+				2DDBBB87A9427336E8C690E2 /* HistoryLibrary.swift in Sources */,
+				54ED000402D044298AD2B828 /* GameHub.swift in Sources */,
+				BCD593F7B01A9A706FEC2C6C /* PlayerPanel.swift in Sources */,
+				9A2848F6B3FFC0E5D8FB01F5 /* GameDetail.swift in Sources */,
+				752B1787CD9C255B84A9FB29 /* RoundArchive.swift in Sources */,
+				451D523C314766A1528849B9 /* Strategy.swift in Sources */,
+				89CA7DB018BE5EB81BCC86D6 /* HoleReview.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

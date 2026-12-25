@@ -2,11 +2,18 @@
 
 These notes cover the visible controls, workflows and previews in the two supplied screen recordings. Times are approximate elapsed times. A visible menu or upgrade prompt establishes a feature idea, not how its underlying service works. The checklist includes refinements to features Yardage already supports. No identifying player data or recordings are stored here.
 
-## In this iteration
+## Available in Yardage
 
 - [x] Open on a course finder, with a way back from a hole, quick access to the bag and optional resume.
 - [x] Search the offline directory by name. Distinguish detailed layouts, yardage-only layouts and listings without hole data.
 - [x] Tap or drag a target and update both legs. Keep raw distances distinct from adjusted distances. Use green center until an actual pin is available.
+- [x] Save an unfinished round, resume at the last hole, resolve pending shots, correct entries and archive separate visits.
+- [x] Import a local history snapshot. Filter by source and time window, keep excluded rounds visible for review and preserve retired equipment.
+- [x] Review scoring trends and distribution, skill breakdowns, course summaries and hole replay. Compare measured club distances and dispersion.
+- [x] Drag a target to plan both legs with personal total-distance recommendations. Estimate crossings and layups on mapped holes.
+- [x] Share a scorecard for manual entry and export a private backup of Yardage rounds.
+
+See the [guide](player-history.md) for calculation rules. The checklist below tracks the remaining work from each recording. Some items build on an existing screen.
 
 ## Arccos • 12-07-20 recording
 
@@ -21,8 +28,8 @@ These notes cover the visible controls, workflows and previews in the two suppli
 
 ### Player dashboard • 00:05–00:15
 
-- [ ] Set a handicap target, track scoring average, gap to goal, recent rounds, direction of change and scoring distribution.
-- [ ] Chart strokes gained by driving, approach, short game and putting over a rolling round window.
+- [ ] Set a handicap target and show the gap to goal next to scoring trends.
+- [x] Chart strokes gained by driving, approach, short game and putting over a rolling round window.
 - [ ] Recommend an improvement area, quantify potential gains, lock a focus, track progress and suggest practice.
 - [ ] Track recovery after poor holes and repeated bad holes against a benchmark.
 - [ ] Keep career highlights with dates and courses, including streaks, category bests, fewest putts, most pars and longest putt.
@@ -31,7 +38,7 @@ These notes cover the visible controls, workflows and previews in the two suppli
 
 - [ ] Switch between distance and performance. Filter by handicap goal or last N shots.
 - [ ] Store model, loft, manufacturer and shot count. Show typical distance, expected range, gapping bars and side-by-side comparison.
-- [ ] Archive removed clubs with dates. Preserve shot histories and separate putter metrics.
+- [ ] Add retirement dates and replacement management for local clubs. Expand dedicated putter metrics.
 - [ ] Show per-club strokes gained, strengths, weaknesses and directional bias.
 
 ### Courses and activity • 00:30–00:58, 01:54–02:08
@@ -57,8 +64,8 @@ These notes cover the visible controls, workflows and previews in the two suppli
 
 - [ ] Animate recorded paths with previous/next, play/pause, timeline scrubber, playback speeds and synchronized score, wind, temperature and performance overlays.
 - [ ] Hole strip, score to par, par, handicap, tee length, shot count, add shot, putt adjustment and overflow actions.
-- [ ] Satellite imagery, manual pin setting, green slope visualization with directional arrows, color legend, filters and strategy.
-- [ ] Show wind, elevation and adjusted distances for both measurement legs. Recommend clubs from the bag.
+- [ ] Satellite imagery and green slope visualization with directional arrows, color legend, filters and strategy.
+- [ ] Show wind, elevation and adjusted distances alongside the raw yardages and club options for both legs.
 - [ ] Expand front/center/back into raw, adjusted and gust distances. Explain wind, slope, temperature, humidity and altitude contributions. Support laser distance to pin.
 
 ## 18Birdies • 12-11-11 recording
@@ -69,7 +76,7 @@ These notes cover the visible controls, workflows and previews in the two suppli
 - [ ] Nearby course suggestion, preview before starting, switch course, course-specific forum, tips and personal course stats.
 - [ ] Round setup with starting hole, 18/front/back, classic scoring, smart tracking and team mode. Show tee color, yardage, rating, slope, visibility, tournament settings and handicap exclusion.
 - [ ] Add players by name, recent partners, friends, guest, QR or invitation. Share live scores by link.
-- [ ] Persistent in-progress strip, resume, continue, finish and confirm deletion. Display current hole, gross, score to par and scoring counts.
+- [ ] Add gross, score to par and scoring counts to the resume strip. Support confirmed deletion.
 
 ### Community, improvement and profile • 00:04–00:21 and 00:31
 
@@ -94,11 +101,8 @@ Goal — score once in Yardage and save the round to the player's own 18Birdies 
 - [ ] Let the player connect and disconnect their account. Offer **Send to 18Birdies** after a round with a preview of the course, date, tees, starting hole, holes played, gross scores and total.
 - [ ] Preserve front-nine and back-nine numbering. Distinguish unplayed holes from zero strokes. Transfer putts and other stats only when supported. Keep handicap posting separate.
 - [ ] Report success only after confirmation. Handle offline retries and corrections without duplicating rounds. Verify 9- and 18-hole transfers against the destination history.
-- [ ] If direct transfer is unavailable, provide a scorecard matching the manual entry flow. Keep direct integration open until a supported transfer is verified.
+- [ ] Check the shared scorecard against the manual entry flow for front nine, back nine and full rounds.
 
-## Suggested order after field testing
+## Implementation order
 
-1. Verify course accuracy and gesture usability, add tee choices and a manually placed daily pin.
-2. Add round history, shot capture, undo, penalties, putts, export and recovery. Preserve original observations.
-3. Establish enough labeled shots for personal club distances, dispersion and recommendations.
-4. Evaluate imagery and elevation rights, green mapping, weather, coaching, sharing and watch support separately.
+Use the [prioritized roadmap](../ROADMAP.md) for sequencing. Backup restore, reconciliation and validating the personal model can proceed without clubs. Keep the first field test focused on detection accuracy, GPS and a complete nine. Direct score transfer still depends on a supported write path.

@@ -157,7 +157,10 @@ struct ClubPickerSheet: View {
   @ObservedObject var store: RoundStore
   @Environment(\.dismiss) private var dismiss
 
-  @State private var penalty: Bool = false
+  @State private var penalties = 0
+  @State private var role: ShotRole?
+  @State private var excluded = false
+  @State private var lie: String?
   @State private var recovery: Bool = false
 
   init(course: Course, purpose: Purpose, store: RoundStore) {
@@ -165,7 +168,10 @@ struct ClubPickerSheet: View {
     self.purpose = purpose
     self.store = store
     if case .editExisting(let shot) = purpose {
-      _penalty = State(initialValue: shot.penalty)
+      _penalties = State(initialValue: shot.penaltyStrokes)
+      _role = State(initialValue: shot.role)
+      _excluded = State(initialValue: shot.excludedFromDistance ?? false)
+      _lie = State(initialValue: shot.startLie)
       _recovery = State(initialValue: shot.recovery)
     }
   }
@@ -233,8 +239,50 @@ struct ClubPickerSheet: View {
       Divider().overlay(Theme.line)
 
       HStack(spacing: 10) {
-        modifierToggle(title: "Penalty (+1)", isOn: $penalty)
-        modifierToggle(title: "Chip / recovery", isOn: $recovery)
+        Menu {
+          Picker("Penalty strokes", selection: $penalties) {
+            ForEach(0...max(5, penalties), id: \.self) { count in
+              Text(count == 0 ? "No penalty" : "+\(count)").tag(count)
+            }
+          }
+        } label: {
+          Text(penalties == 0 ? "Penalty" : "+\(penalties) penalty").font(Theme.semiBold(15))
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(
+              penalties > 0 ? Theme.greenTint : Theme.paper, in: RoundedRectangle(cornerRadius: 10)
+            )
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1.5))
+        }.tint(Theme.ink)
+        modifierToggle(title: "Recovery", isOn: $recovery)
+        Menu {
+          Picker("Shot type", selection: $role) {
+            Text("Use club default").tag(Optional<ShotRole>.none)
+            ForEach(ShotRole.allCases, id: \.self) { kind in Text(kind.rawValue).tag(Optional(kind))
+            }
+          }
+          Menu("Starting lie") {
+            Picker("Lie", selection: $lie) {
+              Text("Unknown").tag(Optional<String>.none)
+              ForEach(["tee", "fairway", "rough", "sand", "green"], id: \.self) { value in
+                Text(value.capitalized).tag(Optional(value))
+              }
+            }
+          }
+          Toggle("Exclude from distance stats", isOn: $excluded)
+        } label: {
+          HStack(spacing: 5) {
+            if excluded { Image(systemName: "eye.slash") }
+            Text(role?.rawValue ?? lie?.capitalized ?? "Type & lie").font(Theme.semiBold(15))
+              .lineLimit(1)
+              .minimumScaleFactor(0.7)
+          }
+          .frame(maxWidth: .infinity, minHeight: 46)
+          .background(
+            role != nil || lie != nil || excluded ? Theme.greenTint : Theme.paper,
+            in: RoundedRectangle(cornerRadius: 10)
+          )
+          .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1.5))
+        }.tint(Theme.ink)
       }
     }
     .padding(.horizontal, 20)
@@ -312,15 +360,17 @@ struct ClubPickerSheet: View {
         holeNumber: holeNumber,
         club: club,
         location: location,
-        penalty: penalty,
-        recovery: recovery
+        penalty: penalties > 0,
+        recovery: recovery, penalties: penalties, role: role, excludedFromDistance: excluded,
+        startLie: lie
       )
     case .resolvePending(let pending):
       store.confirmPendingShot(
         pending.id,
         club: club,
-        penalty: penalty,
-        recovery: recovery,
+        penalty: penalties > 0,
+        recovery: recovery, penalties: penalties, role: role, excludedFromDistance: excluded,
+        startLie: lie,
         in: course
       )
     case .resolveUnrecognised(let burst):
@@ -330,17 +380,19 @@ struct ClubPickerSheet: View {
         holeNumber: burst.holeNumber,
         club: club,
         location: burst.location,
-        penalty: penalty,
+        penalty: penalties > 0,
         recovery: recovery,
-        timestamp: burst.detectedAt
+        timestamp: burst.detectedAt, penalties: penalties, role: role,
+        excludedFromDistance: excluded, startLie: lie
       )
     case .editExisting(let shot):
       store.updateShot(
         course: course,
         shotID: shot.id,
         newClub: club,
-        penalty: penalty,
-        recovery: recovery
+        penalty: penalties > 0,
+        recovery: recovery, penalties: penalties, role: role, excludedFromDistance: excluded,
+        startLie: lie
       )
     }
     dismiss()
@@ -358,7 +410,7 @@ struct ShotEditorSheet: View {
     if let meters = store.measuredDistanceMeters(for: shot, in: course) {
       return store.formatDistanceWithUnit(meters)
     }
-    return "Pending next shot"
+    return shot.location == nil ? "No GPS position" : "Pending next shot"
   }
 
   var body: some View {
@@ -379,10 +431,11 @@ struct ShotEditorSheet: View {
               .font(Theme.regular(14, relativeTo: .subheadline))
               .foregroundStyle(Theme.muted)
             if shot.penalty {
-              tagPill("Penalty (+1)")
+              tagPill("+\(shot.penaltyStrokes)")
             }
+            if let role = shot.role { tagPill(role.rawValue) }
             if shot.recovery {
-              tagPill("Chip / recovery")
+              tagPill("Recovery")
             }
           }
         }

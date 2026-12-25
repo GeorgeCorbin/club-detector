@@ -129,6 +129,7 @@ struct Round: View {
   let course: Course
   @ObservedObject var store: RoundStore
   @ObservedObject var monitor: AcousticMonitor
+  let clubs: [StrategyClub]
   let exit: () -> Void
 
   @AppStorage var index: Int
@@ -158,11 +159,13 @@ struct Round: View {
     course: Course,
     store: RoundStore,
     monitor: AcousticMonitor,
+    clubs: [StrategyClub],
     exit: @escaping () -> Void
   ) {
     self.course = course
     self.store = store
     self.monitor = monitor
+    self.clubs = clubs
     self.exit = exit
     _index = AppStorage(wrappedValue: 0, "last." + course.id)
     #if targetEnvironment(simulator)
@@ -172,8 +175,9 @@ struct Round: View {
     #endif
   }
 
+  private var scheduled: Range<Int> { store.roundLength.activeIndices(for: course.holes.count) }
   private var safeIndex: Int {
-    min(max(0, index), max(0, course.holes.count - 1))
+    min(max(scheduled.lowerBound, index), scheduled.upperBound - 1)
   }
 
   private var hole: Hole {
@@ -243,7 +247,9 @@ struct Round: View {
           golferFix: gpsState.mapGolferFix,
           usingLiveGPS: gpsState.usingLiveGPS,
           meters: store.meters,
-          shots: currentShots,
+          shots: currentShots, clubs: clubs,
+          storedPin: store.activeRound?.pins?[hole.number],
+          pinChanged: { point in store.setPin(point, holeNumber: hole.number) },
           onSelectShot: { shot in
             editingShot = shot
           }
@@ -302,6 +308,7 @@ struct Round: View {
       syncRoundListening()
     }
     .onChange(of: safeIndex) { _, _ in
+      store.recordHole(safeIndex)
       monitor.resetDetection()
       connectAcousticCallbacks()
       visitedCurrentGreen = false
@@ -372,7 +379,17 @@ struct Round: View {
             showingBag = true
           }
         },
+        gps: gps, hole: hole,
+        onPause: {
+          roundActive = false
+          showingRoundMenu = false
+          monitor.stop()
+          gps.toggle(false)
+          store.pauseSession()
+          exit()
+        },
         onEndRound: {
+          guard store.pendingShots.isEmpty, store.finishSession() else { return }
           roundActive = false
           showingRoundMenu = false
           gps.toggle(false)
@@ -401,7 +418,7 @@ struct Round: View {
           holeIndex: idx,
           store: store,
           onSaved: {
-            let next = min(course.holes.count - 1, idx + 1)
+            let next = min(scheduled.upperBound - 1, idx + 1)
             index = next
             teeAdvanceHoleIndex = nil
             quickScoreHoleIndex = nil
@@ -468,16 +485,16 @@ struct Round: View {
 
       HStack(spacing: 2) {
         Button {
-          if safeIndex > 0 { index = safeIndex - 1 }
+          if safeIndex > scheduled.lowerBound { index = safeIndex - 1 }
         } label: {
           Image(systemName: "chevron.left")
             .font(.system(size: 15, weight: .bold))
-            .foregroundStyle(Theme.ink.opacity(safeIndex == 0 ? 0.3 : 1))
+            .foregroundStyle(Theme.ink.opacity(safeIndex == scheduled.lowerBound ? 0.3 : 1))
             .frame(width: 36, height: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(safeIndex == 0)
+        .disabled(safeIndex == scheduled.lowerBound)
         .accessibilityLabel("Previous hole")
 
         Button {
@@ -504,16 +521,16 @@ struct Round: View {
         .gesture(
           DragGesture(minimumDistance: 24)
             .onEnded { value in
-              if value.translation.width < -30 && safeIndex + 1 < course.holes.count {
+              if value.translation.width < -30 && safeIndex + 1 < scheduled.upperBound {
                 index = safeIndex + 1
-              } else if value.translation.width > 30 && safeIndex > 0 {
+              } else if value.translation.width > 30 && safeIndex > scheduled.lowerBound {
                 index = safeIndex - 1
               }
             }
         )
 
         Button {
-          if safeIndex + 1 < course.holes.count {
+          if safeIndex + 1 < scheduled.upperBound {
             index = safeIndex + 1
           } else {
             showingRoundMenu = true
@@ -527,7 +544,7 @@ struct Round: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
-          safeIndex + 1 < course.holes.count ? "Next hole" : "Finish round summary"
+          safeIndex + 1 < scheduled.upperBound ? "Next hole" : "Finish round summary"
         )
       }
 
@@ -544,6 +561,9 @@ struct Round: View {
 
   @ViewBuilder
   private func bannersStack(now: Date, gpsState: GPSReading) -> some View {
+    if let error = store.storageError {
+      Text(error).font(Theme.regular(14)).foregroundStyle(Theme.flag)
+    }
     if let ready = monitor.readyClub, monitor.mode == .roundListening {
       Text("Ready • " + ready).font(Theme.semiBold(15)).foregroundStyle(Theme.green)
     } else if let note = monitor.statusNote, monitor.mode == .idle {
@@ -788,7 +808,7 @@ struct Round: View {
           columns: [GridItem(.adaptive(minimum: 84), spacing: 10)],
           spacing: 10
         ) {
-          ForEach(course.holes.indices, id: \.self) { i in
+          ForEach(scheduled, id: \.self) { i in
             let h = course.holes[i]
             let active = i == safeIndex
             Button {
@@ -903,10 +923,14 @@ struct Round: View {
   }
 
   private func evaluateTeeBoxAdvance(fix: CLLocation?, now: Date) {
-    guard let fix,
-      safeIndex + 1 < course.holes.count,
+    guard let fix, ShotFix(fix, at: now, near: hole.green.location) != nil,
+      safeIndex + 1 < scheduled.upperBound,
       dismissedAdvanceForHole != hole.number
-    else { return }
+    else {
+      nextTeeArrivalDate = nil
+      teeAdvanceHoleIndex = nil
+      return
+    }
 
     if fix.distance(from: hole.green.location) <= 32 {
       visitedCurrentGreen = true
@@ -924,6 +948,7 @@ struct Round: View {
       }
     } else {
       nextTeeArrivalDate = nil
+      teeAdvanceHoleIndex = nil
     }
   }
 
@@ -1023,7 +1048,7 @@ struct QuickHoleScoreSheet: View {
 
       PrimaryButton(title: "Save & next hole") {
         store.setScore(for: course, holeIndex: holeIndex, strokes: strokes, putts: putts)
-        onSaved()
+        if store.storageError == nil { onSaved() }
       }
     }
     .padding(.horizontal, 20)

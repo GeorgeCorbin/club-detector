@@ -175,7 +175,7 @@ struct ShotEngine {
   }
 }
 
-struct ShotFix: Codable {
+struct ShotFix: Codable, Equatable {
   let lat, lon, accuracy: Double
   let timestamp: Date
   init?(_ fix: CLLocation?, at time: Date, near green: CLLocation) {
@@ -191,6 +191,12 @@ struct ShotFix: Codable {
   }
   var location: CLLocation { CLLocation(latitude: lat, longitude: lon) }
 }
+enum ShotRole: String, Codable, CaseIterable {
+  case full = "Full swing"
+  case chip = "Chip"
+  case putt = "Putt"
+}
+
 struct LoggedShot: Codable, Identifiable, Equatable {
   var id = UUID()
   var holeNumber: Int
@@ -206,6 +212,32 @@ struct LoggedShot: Codable, Identifiable, Equatable {
   var fixTimestamp: Date?
   var evidence: Evidence?
   var matchScore: Double?
+  // Optional additions keep pre-archive sensor logs decodable.
+  var role: ShotRole?
+  var penalties: Int?
+  var excludedFromDistance: Bool?
+  var endpoint: ShotFix?
+  var startLie: String?
+
+  var penaltyStrokes: Int { max(0, penalties ?? (penalty ? 1 : 0)) }
+  var isPutt: Bool {
+    if let role { return role == .putt }
+    if let startLie { return startLie == "green" }
+    return club == "Putter"
+  }
+  var isChip: Bool {
+    if let role { return role == .chip }
+    return club == "Putter" && !isPutt
+  }
+  var eligibleForDistance: Bool {
+    penaltyStrokes == 0 && !recovery && !isPutt && role != .chip && club != "Putter"
+      && excludedFromDistance != true
+  }
+
+  var markedDistance: Double? {
+    guard let endpoint, let location, endpoint.timestamp >= timestamp else { return nil }
+    return endpoint.location.distance(from: location)
+  }
 
   var location: CLLocation? {
     guard let lat, let lon else { return nil }

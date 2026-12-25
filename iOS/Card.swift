@@ -15,7 +15,9 @@ struct Scorecard: View {
   }
 
   private var visibleIndices: Range<Int> {
-    guard course.holes.count > 9 else { return 0..<course.holes.count }
+    if store.roundLength != .eighteen || course.holes.count <= 9 {
+      return store.roundLength.activeIndices(for: course.holes.count)
+    }
     return showingBackNine ? 9..<min(18, course.holes.count) : 0..<9
   }
 
@@ -51,7 +53,14 @@ struct Scorecard: View {
             .font(Theme.condensedScaled(44, relativeTo: .largeTitle))
             .foregroundStyle(Theme.ink)
           Spacer()
-          if metrics.played > 0 {
+          if store.canUndo {
+            Button {
+              store.undoLastEdit()
+            } label: {
+              Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44)
+            }.accessibilityLabel("Undo last change").foregroundStyle(Theme.green)
+          }
+          if store.activeRound?.hasContent == true {
             Button("Clear") {
               confirmingClear = true
             }
@@ -72,7 +81,7 @@ struct Scorecard: View {
             Text(
               metrics.played == 0
                 ? "Tap any hole to enter strokes and putts"
-                : "\(metrics.played) of \(course.holes.count) holes · \(metrics.putts) putts"
+                : "\(metrics.played) of \(store.roundLength.activeIndices(for:course.holes.count).count) holes · \(metrics.putts) putts"
             )
             .font(Theme.regular(14, relativeTo: .subheadline))
             .foregroundStyle(Theme.muted)
@@ -89,7 +98,7 @@ struct Scorecard: View {
           }
         }
 
-        if course.holes.count > 9 {
+        if course.holes.count > 9 && store.roundLength == .eighteen {
           YardageSegmentedControl(
             label: "Nine",
             options: [("Front 9", false), ("Back 9", true)],
@@ -157,7 +166,7 @@ struct Scorecard: View {
     .background(Theme.paper.ignoresSafeArea())
     .preferredColorScheme(.light)
     .onAppear {
-      showingBackNine = index >= 9 && course.holes.count > 9
+      showingBackNine = (index >= 9 || store.roundLength == .backNine) && course.holes.count > 9
     }
     .sheet(
       isPresented: Binding(
@@ -177,14 +186,14 @@ struct Scorecard: View {
             dismiss()
           }
         )
-        .presentationDetents([.height(370)])
+        .presentationDetents([.height(530), .large])
         .presentationDragIndicator(.hidden)
         .presentationCornerRadius(20)
         .presentationBackground(Theme.paper)
       }
     }
     .confirmationDialog(
-      "Clear all scores and logged shots for this round?",
+      "Clear all scores, shots and pending detections for this round?",
       isPresented: $confirmingClear,
       titleVisibility: .visible
     ) {
@@ -275,6 +284,20 @@ private struct HoleScoreEditorSheet: View {
 
   @State private var strokes: Int = 4
   @State private var putts: Int = 2
+  @State private var fairway: Bool?
+  @State private var green: Bool?
+  @State private var save: Bool?
+
+  private func stat(_ label: String, _ value: Binding<Bool?>) -> some View {
+    HStack {
+      Text(label).font(Theme.semiBold(15))
+      Spacer()
+      YardageSegmentedControl(
+        label: label, options: [("—", nil), ("Yes", true), ("No", false)], selection: value
+      )
+      .frame(maxWidth: 175)
+    }
+  }
 
   private var hole: Hole { course.holes[holeIndex] }
   private var existing: HoleScore { store.scores(for: course)[holeIndex] }
@@ -305,7 +328,10 @@ private struct HoleScoreEditorSheet: View {
         detail: "Total strokes on Hole \(hole.number)",
         valueText: "\(strokes)",
         canDecrement: strokes > 1,
-        decrement: { strokes = max(1, strokes - 1) },
+        decrement: {
+          strokes = max(1, strokes - 1)
+          putts = min(putts, strokes)
+        },
         increment: { strokes += 1 }
       )
 
@@ -323,6 +349,12 @@ private struct HoleScoreEditorSheet: View {
         }
       )
 
+      VStack(spacing: 6) {
+        if hole.par > 3 { stat("Fairway hit", $fairway) }
+        stat("Green in regulation", $green)
+        stat("Up and down", $save)
+      }
+      .foregroundStyle(Theme.ink)
       HStack(spacing: 12) {
         if !isCurrentHole {
           SecondaryButton(title: "Open Hole \(hole.number)") {
@@ -330,8 +362,12 @@ private struct HoleScoreEditorSheet: View {
           }
         }
         PrimaryButton(title: "Save score") {
-          store.setScore(for: course, holeIndex: holeIndex, strokes: strokes, putts: putts)
-          dismiss()
+          store.setScore(
+            for: course, holeIndex: holeIndex,
+            score: HoleScore(
+              strokes: strokes, putts: putts, fairwayHit: fairway, greenInRegulation: green,
+              upAndDown: save))
+          if store.storageError == nil {dismiss()}
         }
       }
     }
@@ -343,6 +379,9 @@ private struct HoleScoreEditorSheet: View {
       let suggestion = store.defaultScoreSuggestion(for: course, holeIndex: holeIndex)
       strokes = max(1, suggestion.strokes)
       putts = suggestion.putts
+      fairway = suggestion.fairwayHit
+      green = suggestion.greenInRegulation
+      save = suggestion.upAndDown
     }
   }
 }

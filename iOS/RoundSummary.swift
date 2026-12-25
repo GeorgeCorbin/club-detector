@@ -6,6 +6,9 @@ struct RoundSummaryView: View {
   @ObservedObject var store: RoundStore
   @ObservedObject var monitor: AcousticMonitor
   let onOpenClubs: () -> Void
+  @ObservedObject var gps: GPS
+  let hole: Hole
+  let onPause: () -> Void
   let onEndRound: () -> Void
 
   @Environment(\.dismiss) private var dismiss
@@ -23,7 +26,7 @@ struct RoundSummaryView: View {
     var par = 0
     var putts = 0
     var completed = 0
-    for idx in scores.indices where scores[idx].strokes > 0 {
+    for idx in scheduledIndices where scores[idx].strokes > 0 {
       strokes += scores[idx].strokes
       par += course.holes[idx].par
       putts += scores[idx].putts
@@ -83,6 +86,39 @@ struct RoundSummaryView: View {
 
           Divider().overlay(Theme.line)
 
+          if let error = store.storageError { Text(error).foregroundStyle(Theme.flag) }
+          if let current = store.activeRound {
+            VStack(alignment: .leading, spacing: 10) {
+              Toggle(
+                "Include in player stats",
+                isOn: Binding(
+                  get: { !current.excluded }, set: { store.setExcluded(!$0, roundID: current.id) })
+              ).tint(Theme.green)
+              if let last = current.shots(on: hole.number).last, last.location != nil {
+                let fix = ShotFix(gps.fix, at: Date(), near: hole.green.location)
+                Button(
+                  last.endpoint == nil
+                    ? "Mark \(last.club) finish here" : "Remove \(last.club) finish"
+                ) {
+                  if last.endpoint != nil {
+                    store.setShotEndpoint(last.id, fix: nil)
+                  } else if let point = ShotFix(gps.fix, at: Date(), near: hole.green.location) {
+                    store.setShotEndpoint(last.id, fix: point)
+                  }
+                }.disabled(
+                  last.endpoint == nil && ((fix?.timestamp ?? .distantPast) < last.timestamp)
+                ).frame(minHeight: 44)
+                Text(
+                  last.endpoint != nil
+                    ? "GPS finish saved for hole \(hole.number)."
+                    : "Stand at the ball or cup. A fresh on-course GPS fix is required."
+                ).font(Theme.regular(14)).foregroundStyle(Theme.muted)
+              }
+              if store.canUndo {
+                Button("Undo last edit") { store.undoLastEdit() }.frame(minHeight: 44)
+              }
+            }.font(Theme.semiBold(16)).tint(Theme.green)
+          }
           // Logged club distances table (average and longest once >= 2 full-swing shots exist)
           VStack(alignment: .leading, spacing: 8) {
             Text("Club distances")
@@ -140,6 +176,13 @@ struct RoundSummaryView: View {
               ForEach(shots.sorted { $0.timestamp > $1.timestamp }) { shot in
                 Menu {
                   Button("Change club") { editing = .editExisting(shot) }
+                  if shot.holeNumber == hole.number {
+                    Button("Move start to my location") {
+                      if let fix = ShotFix(gps.fix, at: Date(), near: hole.green.location) {
+                        store.moveShot(shot.id, to: fix)
+                      }
+                    }.disabled(ShotFix(gps.fix, at: Date(), near: hole.green.location) == nil)
+                  }
                   Button("Delete shot", role: .destructive) {
                     store.deleteShot(course: course, shotID: shot.id)
                   }
@@ -255,14 +298,21 @@ struct RoundSummaryView: View {
 
       VStack(spacing: 8) {
         Divider().overlay(Theme.line)
-        PrimaryButton(title: "End round") {
-          if stats.completed < stats.scheduled {
-            confirmingEarlyEnd = true
-          } else {
-            onEndRound()
-          }
+        if !store.pendingShots.isEmpty {
+          Text("Review pending shots on the hole screen before finishing.").font(Theme.regular(14))
+            .foregroundStyle(Theme.flag)
         }
-        .accessibilityIdentifier("endRoundButton")
+        HStack(spacing: 12) {
+          SecondaryButton(title: "Save & exit") { onPause() }.accessibilityIdentifier("pauseRound")
+          PrimaryButton(title: "End round", disabled: !store.pendingShots.isEmpty) {
+            if stats.completed < stats.scheduled {
+              confirmingEarlyEnd = true
+            } else {
+              onEndRound()
+            }
+          }
+          .accessibilityIdentifier("endRoundButton")
+        }
         .padding(.horizontal, 20)
         .padding(.top, 6)
         .padding(.bottom, 16)

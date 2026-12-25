@@ -240,4 +240,63 @@ final class YardageUI: XCTestCase {
     choice.tap()
     XCTAssertTrue(app.staticTexts["Saved 8 iron"].waitForExistence(timeout: 3))
   }
+  @MainActor func testGameAndReplay() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-resetState", "-demoListening"]
+    app.launchEnvironment["YARDAGE_FIXTURE"] = """
+      {"version":1,"windows":[],"clubs":[{"id":"driver","name":"Driver","retired":false,"smart":221,"low":205,"high":240}],"rounds":[{"id":"a","course":"Test Links","courseID":"abc","time":1740000000,"excluded":false,"score":4,"par":4,"holes":[{"number":1,"par":4,"score":4,"putts":2,"gir":true,"fairway":true,"pin":[33.701,-84.4],"shots":[
+      {"number":1,"club":"Driver","clubID":"driver","penalties":0,"recovery":false,"skill":"driving","lie":"tee","start":[33.698,-84.399],"end":[33.6999,-84.4],"yards":239,"sg":0.1},
+      {"number":2,"club":"7 iron","penalties":0,"recovery":false,"skill":"approach","lie":"fairway","start":[33.6999,-84.4],"end":[33.7011,-84.4],"yards":144,"sg":-0.2},
+      {"number":3,"club":"Putter","penalties":0,"recovery":false,"skill":"putting","lie":"green","yards":10,"sg":0.1},
+      {"number":4,"club":"Putter","penalties":0,"recovery":false,"skill":"putting","lie":"green","yards":2,"sg":0.0}
+      ]}]}]}
+      """
+    app.launch()
+    XCTAssertTrue(app.buttons["myGame"].waitForExistence(timeout: 15))
+    app.buttons["myGame"].tap()
+    XCTAssertTrue(app.buttons["skill.approach"].waitForExistence(timeout: 6))
+    saveScreenshot(app, name: "20-Player")
+    app.buttons["skill.approach"].tap()
+    XCTAssertTrue(app.navigationBars["Skill breakdown"].waitForExistence(timeout: 5))
+    app.navigationBars.buttons.firstMatch.tap()
+    app.buttons["My game, Clubs"].tap()
+    XCTAssertTrue(app.buttons["equipment.driver"].waitForExistence(timeout: 5))
+    app.buttons["My game, Courses"].tap()
+    XCTAssertTrue(
+      app.buttons.matching(NSPredicate(format: "label CONTAINS 'Test Links'")).firstMatch
+        .waitForExistence(timeout: 4))
+    app.buttons["My game, Rounds"].tap()
+    XCTAssertTrue(app.buttons["historyRound"].waitForExistence(timeout: 4))
+    app.buttons["historyRound"].tap()
+    XCTAssertTrue(app.buttons["reviewHole.1"].waitForExistence(timeout: 5))
+    app.swipeUp()
+    saveScreenshot(app, name: "21-Review")
+    XCTAssertTrue(app.buttons["Next shot"].exists)
+    app.buttons["Next shot"].tap()
+  }
+
+  @MainActor func testPauseAndResume() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-resetState", "-demoListening"]
+    app.launch()
+    let start = app.buttons["startRoundButton"]
+    XCTAssertTrue(start.waitForExistence(timeout: 15))
+    start.tap()
+    app.buttons["Next hole"].tap()
+    app.buttons["Expand map"].tap()
+    XCTAssertTrue(app.buttons["shotStrategy"].waitForExistence(timeout: 4))
+    app.buttons["shotStrategy"].tap()
+    saveScreenshot(app, name: "22-Strategy")
+    app.buttons["Done"].tap()
+    app.buttons["Close map"].tap()
+    app.buttons["roundMenuButton"].tap()
+    app.buttons["pauseRound"].tap()
+    XCTAssertTrue(start.waitForExistence(timeout: 4))
+    XCTAssertTrue(start.label.contains("Resume"))
+    start.tap()
+    XCTAssertTrue(app.buttons["Previous hole"].waitForExistence(timeout: 4))
+    XCTAssertTrue(app.buttons["Previous hole"].isEnabled)
+  }
 }

@@ -1,0 +1,230 @@
+import Charts
+import SwiftUI
+
+struct PlayerPanel: View {
+  let report: PlayerReport
+  let meters: Bool
+  var body: some View {
+    let r = report
+    VStack(alignment: .leading, spacing: 12) {
+      Text("SCORING AVERAGE   /   18 HOLES").font(Theme.semiBold(13)).tracking(1).opacity(0.82)
+      HStack(alignment: .bottom) {
+        Text(strokeText(r.scoring)).font(Theme.condensedScaled(62)).lineLimit(1).minimumScaleFactor(
+          0.6)
+        Spacer()
+        if r.rounds.count > 1 {
+          Chart(Array(r.rounds.reversed().enumerated()), id: \.offset) { i, round in
+            let score = Double(round.score) * 18 / Double(round.holes.count)
+            LineMark(x: .value("Round", i), y: .value("Score per 18", score)).lineStyle(
+              StrokeStyle(lineWidth: 2.4, lineJoin: .round))
+            PointMark(x: .value("Round", i), y: .value("Score per 18", score)).symbolSize(15)
+          }.chartXAxis(.hidden).chartYAxis(.hidden).chartYScale(
+            domain: .automatic(includesZero: false)
+          )
+          .foregroundStyle(Color(0xBDF6BA)).frame(height: 46).padding(.bottom, 8)
+        }
+      }
+      HStack {
+        GameNumber("Rounds", String(r.rounds.count))
+        GameNumber("Holes", String(r.holes.count))
+        GameNumber("Putts / 18", strokeText(r.putting))
+      }
+      Text(r.rounds.count > 1 ? "Oldest to newest · lower is better" : "Scored holes only").font(
+        Theme.regular(13)
+      ).opacity(0.8)
+    }.padding(18).foregroundStyle(Theme.paper).background(
+      Theme.ink, in: RoundedRectangle(cornerRadius: 18)
+    )
+    .accessibilityIdentifier("playerOverview")
+    if r.sgHoles > 0 {
+      GameCard("Strokes gained per 18") {
+        HStack {
+          Text(strokeText(r.per18(r.gain), digits: 2, signed: true)).font(Theme.condensedScaled(40))
+          Spacer()
+          Text(
+            "\(r.sgHoles) Arccos " + (r.sgHoles == 1 ? "hole" : "holes")
+              + (r.published?.goal.map { " · Goal \(strokeText(-$0,digits:0))" } ?? "")
+          ).font(Theme.regular(14)).foregroundStyle(Theme.muted)
+        }
+        ForEach(r.facets) { facet in
+          NavigationLink {
+            SkillPanel(report: r, facet: facet, meters: meters)
+          } label: {
+            HStack {
+              Text(facet.skill.label).frame(width: 88, alignment: .leading)
+              GeometryReader { g in
+                let p = g.size.width / 2
+                let span = r.facets.map { abs($0.gain) }.max() ?? 0
+                let w = p * abs(facet.gain) / max(0.01, span)
+                ZStack(alignment: .leading) {
+                  Rectangle().fill(Theme.line).frame(width: 1, height: 20).offset(x: p)
+                  RoundedRectangle(cornerRadius: 3).fill(facet.gain < 0 ? Theme.flag : Theme.green)
+                    .frame(width: w, height: 10).offset(x: facet.gain < 0 ? p - w : p)
+                }
+              }.frame(height: 20)
+              Text(strokeText(r.per18(facet.gain), signed: true)).monospacedDigit().frame(
+                width: 56, alignment: .trailing)
+              Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.muted)
+            }.frame(minHeight: 44).contentShape(Rectangle())
+          }.buttonStyle(.plain).accessibilityIdentifier("skill." + facet.skill.rawValue)
+        }
+        DisclosureGroup("How this compares with round detail") {
+          VStack(spacing: 8) {
+            GameLine("Player events", "\(r.gainShots.count)")
+            GameLine("Recoveries omitted", "\(r.recoveries.count)")
+            GameLine(
+              "Recovery SG / 18", strokeText(r.per18(r.recoveryGain), digits: 2, signed: true))
+            GameLine(
+              "Including recoveries",
+              strokeText(r.per18(r.gain + r.recoveryGain), digits: 2, signed: true))
+            Text(
+              "Scores keep every stroke. Player SG skips recoveries and weights rounds by holes. Yardage rounds without provider SG don’t change these bars."
+            ).foregroundStyle(Theme.muted)
+          }.padding(.top, 10)
+        }.font(Theme.regular(14))
+      }
+      if let weak = r.focus {
+        NavigationLink {
+          SkillPanel(report: r, facet: weak, meters: meters)
+        } label: {
+          HStack {
+            VStack(alignment: .leading, spacing: 5) {
+              Text("Practice focus · " + weak.skill.label).font(Theme.semiBold(18))
+              Text(
+                "Your largest gap at \(strokeText(abs(r.per18(weak.gain) ?? 0))) strokes per 18. See the shots behind it."
+              )
+            }
+            Spacer()
+            Image(systemName: "arrow.up.right")
+          }.padding(16).foregroundStyle(Theme.green).background(
+            Theme.greenTint, in: RoundedRectangle(cornerRadius: 14))
+        }.buttonStyle(.plain)
+      }
+    }
+    GameCard("Scoring patterns") {
+      HStack(spacing: 2) {
+        ForEach(Array(r.distribution.enumerated()), id: \.offset) { i, count in
+          VStack(spacing: 4) {
+            Text("\(count)").font(Theme.semiBold(14))
+            RoundedRectangle(cornerRadius: 3).fill(
+              i < 3 ? Theme.green : i == 3 ? Theme.muted : Theme.flag
+            )
+            .frame(height: max(1, 58 * Double(count) / Double(max(1, r.distribution.max() ?? 1))))
+            .frame(height: 60, alignment: .bottom)
+            Text(["≤−2", "−1", "Par", "+1", "+2", "≥+3"][i]).font(Theme.regular(13))
+          }.frame(maxWidth: .infinity)
+        }
+      }
+      Divider()
+      rate("Fairways", r.fairways)
+      rate("Scorecard GIR", r.gir)
+      if let pub = r.published {
+        rate("Approach GIR", Rate(pub.approachHits, pub.approachAttempts))
+      }
+      rate("Up-and-down holes", r.saves)
+      GameLine("Three or more putts", "\(r.threePutts) holes")
+      GameLine("Logged penalties", "\(r.penalties)")
+      if r.bouncedBack.total > 0 { rate("Bounce back", r.bouncedBack) }
+      Text(
+        "Bounce back counts bogey or better after double bogey or worse. Rates use known opportunities. Approach GIR uses the matching Arccos window."
+      ).font(Theme.regular(13)).foregroundStyle(Theme.muted)
+    }
+    GameCard("Highlights") {
+      if let best = r.best18 { GameLine("Best 18", "\(best.score) · \(best.course)") }
+      GameLine("Par or better in a row", "\(r.streak)")
+      if let putts = r.rounds.filter({ $0.holes.count == 18 }).map({
+        $0.holes.map(\.putts).reduce(0, +)
+      }).min() {
+        GameLine("Fewest putts over 18", "\(putts)")
+      }
+      if let longest = r.shots.filter({ $0.skill == .driving && !$0.recovery && $0.penalties == 0 })
+        .compactMap(\.yards).max()
+      {
+        GameLine("Longest drive", golfDistance(longest, meters: meters))
+      }
+    }
+  }
+  func rate(_ name: String, _ rate: Rate) -> some View {
+    GameLine(name, rate.percent.map { "\(rate.hits)/\(rate.total) · \(strokeText($0))%" } ?? "—")
+  }
+}
+
+struct SkillPanel: View {
+  let report: PlayerReport
+  let facet: FacetReport
+  let meters: Bool
+  var body: some View {
+    let putting = facet.skill == .putting
+    let bands = report.bands(for: facet.skill)
+    let misses = report.samples(for: facet.skill).compactMap(\.miss)
+    GamePage {
+      GameCard(facet.skill.label) {
+        HStack {
+          GameNumber("Shots", String(facet.events.count))
+          GameNumber("SG / 18", strokeText(report.per18(facet.gain), digits: 2, signed: true))
+          GameNumber(
+            "SG / shot", strokeText(facet.events.compactMap(\.sg).mean, digits: 2, signed: true))
+        }
+      }
+      GameCard(
+        putting
+          ? "Starting distance · ft"
+          : facet.skill == .approach
+            ? "To green center · yd" : facet.skill == .short ? "Starting lie" : "Club"
+      ) {
+        ForEach(bands) { band in
+          let rate = putting ? band.holed : band.green
+          HStack {
+            VStack(alignment: .leading, spacing: 3) {
+              Text(band.id).font(Theme.semiBold(17))
+              Text(
+                "\(band.samples.count) shots"
+                  + (facet.skill == .driving
+                    ? ""
+                    : rate.percent.map {
+                      " · \(strokeText($0,digits:0))% " + (putting ? "holed" : "on green")
+                    } ?? "")
+              ).font(Theme.regular(14)).foregroundStyle(Theme.muted)
+            }
+            Spacer()
+            Text(strokeText(band.gain, digits: 2, signed: true)).monospacedDigit().font(
+              Theme.semiBold(17))
+          }
+          Divider()
+        }
+        Text(
+          "Average SG per shot. A shot finishing on the green is separate from a hole’s regulation result."
+        ).foregroundStyle(Theme.muted)
+      }
+      if facet.skill == .approach || facet.skill == .short {
+        GameCard("Target dispersion") {
+          let points = misses.filter { $0.proximity <= 60 }
+          if !points.isEmpty {
+            Chart {
+              RuleMark(x: .value("Center", 0)).foregroundStyle(Theme.muted)
+              RuleMark(y: .value("Target", 0)).foregroundStyle(Theme.muted)
+              ForEach(Array(points.enumerated()), id: \.offset) { _, v in
+                PointMark(x: .value("Right", v.lateral), y: .value("Long", v.depth)).symbolSize(25)
+                  .foregroundStyle(Theme.green.opacity(0.6))
+              }
+            }.chartXScale(domain: -60...60).chartYScale(domain: -60...60).aspectRatio(
+              1, contentMode: .fit)
+          }
+          Text(
+            "\(points.count) of \(misses.count) measured endpoints within 60 yd of the pin or mapped center. Up is long. Right is right of the target line."
+          ).foregroundStyle(Theme.muted)
+          GameLine(
+            "Mean miss · all measured", golfDistance(misses.map(\.proximity).mean, meters: meters))
+        }
+      }
+      GameCard("By club type") {
+        ForEach(facet.byClub.keys.sorted(), id: \.self) { name in
+          let list = facet.byClub[name] ?? []
+          GameLine(
+            "\(name) · \(list.count)",
+            strokeText(list.compactMap(\.sg).mean, digits: 2, signed: true) + " SG / shot")
+        }
+      }
+    }.navigationTitle("Skill breakdown")
+  }
+}

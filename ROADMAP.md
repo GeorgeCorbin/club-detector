@@ -1,50 +1,36 @@
-# Roadmap to the first tracked round
+# Yardage priorities
 
-First milestone — walk one mapped hole with airplane mode enabled, see credible green distances, record two correctly identified shots and correct a mistake. Run the course and sensor work in parallel. Start with the first three tasks.
+The first milestone is a full offline nine that can be interrupted, corrected, finished and compared with previous rounds. Until hardware testing resumes, prioritize history integrity and useful decisions on the course. The [feature inventory](docs/recording-backlog.md) preserves the longer list from the recordings.
 
-## P0 • Verify a pilot course and prepare offline data
+## P0 · Trust each score and keep every round
 
-- [ ] Pick a course, layout and tees. Compare each numbered hole with the course scorecard. Flag missing or duplicate holes, swapped nines, shared greens and practice areas.
-- [ ] Inspect front, center and back points on each green. Record source, date and confidence. Support private corrections from field GPS observations with undo.
-- [ ] Package a selected layout locally with version, checksum, attribution and last update. Test cold launch without reception and show missing targets explicitly.
-- [ ] Walk one hole and compare several known locations to surveyed markers or matched rangefinder targets. Record error per target alongside GPS uncertainty. A flag measurement only tests a known pin.
+- [x] Separate repeat visits by round ID. Persist scores, fixes, accuracy, evidence, pin edits, pending detections and current hole. Resume an unfinished round. Preserve legacy course records on first open.
+- [x] Review and replay holes, correct a club, move a start to the current position, mark a finish and undo changes. Record penalties, recoveries, lies, putts and chips independently.
+- [x] Keep imports separate from native rounds. Reconcile scores and SG, retain excluded history and retired clubs, and export a local Yardage backup.
+- [ ] Next offline work — add validated restore with a conflict preview, round-level deletion and reopening of finished rounds with revision history. Exercise low storage, damaged files and migration across course versions. Never overwrite a newer edit silently.
+- [ ] Add explicit drop, provisional and pickup events. Reconcile unscored holes, unmatched shot counts and missed putts before finishing. Keep confirmation in the loop.
 
-## P0 • Build an iPhone yardage screen
+## P1 · Use the history to improve decisions
 
-- [ ] Add an iOS SwiftUI target and Core Location permission flow. Show nearby layouts and manual hole selection. Handle denied, stale and low-accuracy fixes.
-- [ ] Port distance math using the Python tests as reference. Show front, center, back, yards/meters, accuracy and age. Label approximate endpoints separately. Allow manual pin placement.
-- [ ] Verify on a physical phone with GPS, airplane mode and screen lock. Keep manual distances available if microphone access fails.
+- [x] Show rolling scoring, putts, SG, scoring distribution, strengths and weaknesses, fairways, both GIR definitions where available, up-and-down holes, streaks and course trends. Keep player SG and round SG distinct.
+- [x] Compare published club profiles with measured samples. Group by actual equipment for gapping and by club type for skill comparisons. Draw dispersion from measured coordinates.
+- [x] Estimate personal strokes gained on supported shot transitions using historical outcomes by lie and distance. Keep these estimates separate from provider SG.
+- [x] Calculate line-of-play hazard crossings and conservative layups on mapped holes. Suggest clubs from total-distance history for both target legs. Preserve the raw GPS distance.
+- [ ] Next offline work — backtest the personal model on held-out dates, display sample support and error, and add equipment assignment history for replacements. Provide a practice focus with dated goals and a progress comparison.
+- [ ] Add a course matching review before linking imported IDs to local layouts. Verify actual tee positions, slope, ratings and par. Persist provenance and versioned, reversible front/center/back corrections.
+- [ ] Package layouts with date, checksum and attribution. Audit gaps and swapped nines against scorecards. Test cold starts offline and display missing targets explicitly.
+- [ ] Evaluate licensed overhead imagery, green slopes, elevation and weather. Keep any plays-like estimates separate from raw measurements. Require measured carry before offering a club for clearing water.
 
-## P0 • Decode clubs on device and register a bag
+## P1 · Resume field validation when clubs are available
 
-- [ ] Extract a platform-neutral Swift signal module. Check against OSSTagLab frame outputs, estimate rest frequency, decode six signed offsets, measure cycle drift and refuse weak matches.
-- [ ] Capture repeated wake and rest samples per club, associate a user label, persist locally and support rename, replace and delete. Flag conflicting signatures instead of overwriting.
-- [ ] Test a full bag including putter, unknown tags and overlapping signals on iPhone. Report confusion matrix, abstentions and detection latency with independent trials.
+- [x] Scan consistent signatures, flag duplicate registrations, test tags separately and listen continuously with explicit round controls. Detect transitions, expire stale identity and recover pending events after relaunch. See [sensor testing](docs/shot-tracking.md).
+- [ ] Collect labeled actual strikes, practice swings, turf contacts, palm taps and bag chatter with the phone exposed, in a pocket and locked. Run the full bag including unknown and overlapping tags. Track false events per hour, misses, latency and abstentions.
+- [ ] Improve weak putter identity, rapid putts inside the duplicate window and six-offset tag decoding. Test calls, audio routes, lock screen actions, four-hour power and thermal behavior.
+- [ ] Walk a mapped hole offline. Compare fixes against known targets, verify all three Atlanta courses' hazard boundaries and test suggested hole advance with manual override. Reconcile a nine against a paper scorecard.
 
-## P1 • Listen continuously during a round
+## P2 · Integrations and additional surfaces
 
-- [x] Start and pause continuous listening with a round. Require repeated identity readings, expire stale identity and wait for a new identification after each event. See the [sensor test guide](docs/shot-tracking.md).
-- [ ] Handle sample-rate changes, route changes, calls, interruptions and lock-screen behavior. Benchmark battery and heat for four hours.
-- [ ] Keep processing on device. Store derived events only by default. Include a visible listening indicator and delete/export controls.
-
-## P1 • Separate strikes from handling and practice swings
-
-- [ ] Collect labeled ball strikes, palm taps, turf contacts, bag chatter, misses and practice swings with the phone in different pockets.
-- [x] Combine club identity with post-impact hops, sustained tone changes or alternate putter patterns. Replay reference recordings offline.
-- [ ] Improve weak putter recognition and measure the effect of impact-band energy on real strikes.
-- [ ] Deduplicate repeated signals without merging rapid putts. Measure false shots per hour and missed shots by club on new rounds. Prompt for ambiguous cases.
-
-## P1 • Record and correct a round
-
-- [x] Save shot time, club, optional position and accuracy, hole and evidence locally. Pair consecutive confirmed locations on the same hole and session.
-- [ ] Mark drops, provisional balls and pickups alongside existing penalty and recovery tags.
-- [ ] Support add, move, undo, change club and remove. Require a marked finish for the last shot. Never label GPS displacement as carry.
-- [ ] Recover after app termination, test offline export and deletion, and reconcile one complete nine against a handwritten log.
-- [ ] [Send completed scorecards from Yardage to 18Birdies](docs/recording-backlog.md#integration-request--send-yardage-scores-to-18birdies) and verify the saved round.
-
-## P2 • Expand course coverage and hazards
-
-- [ ] Track verified layouts by region, audit missing greens and schedule snapshot updates with regression reports. Preserve local fixes.
-- [ ] Compare open geometry and licensed providers on the same courses. Verify offline rights, costs, refresh limits and attribution before integration.
-- [ ] Add polygon-based distances along the player's line, water and bunker carry points, layups and tee sets. Test side approaches, doglegs and shared greens.
-- [ ] Add suggested hole advance with manual override. Evaluate watch display and club-distance statistics after field data is reliable.
+- [x] Share a score-only text summary from round review for manual entry. Keep coordinates out of it.
+- [ ] [18Birdies transfer](docs/recording-backlog.md#integration-request--send-yardage-scores-to-18birdies) needs a supported write path, consent, duplicate protection, corrections and read-back verification.
+- [ ] Compare geometry coverage, cost, offline rights and refresh limits across sources. Track verified layouts by region and report regressions when snapshots change.
+- [ ] Revisit watch and lock-screen controls, favorites, course download management, backup sync, group play, photos, training plans and optional sharing after the solo round is reliable.

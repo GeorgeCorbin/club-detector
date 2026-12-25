@@ -1,21 +1,6 @@
 import CoreLocation
 import SwiftUI
 
-struct Layer: Decodable {
-  let kind: String
-  let points: [[Double]]
-  let cutouts: [[[Double]]]?
-}
-
-struct Layout: Decodable {
-  let lines: [String: [[Double]]]
-  let layers: [Layer]
-  static let all = try! JSONDecoder().decode(
-    [String: Layout].self,
-    from: Data(contentsOf: Bundle.main.url(forResource: "Geometry", withExtension: "json")!)
-  )
-}
-
 // Local tangent plane rotated to put the green above the tee.
 struct Projection {
   let lat, lon, k, s, c, scale: Double
@@ -107,14 +92,43 @@ struct HoleMap: View {
   let usingLiveGPS: Bool
   let meters: Bool
   let shots: [LoggedShot]
+  var clubs: [StrategyClub] = []
+  var storedPin: [Double]? = nil
+  var pinChanged: (([Double]?) -> Void)? = nil
   let onSelectShot: (LoggedShot) -> Void
 
   @State private var target: CLLocation?
   @State private var targetRevision: Int = 0
   @State private var full = false
   @State private var pin: CLLocation?
+  @State private var loadedHole: Int?
 
-  func mapContent(expanded: Bool) -> some View {
+  private func restorePin() {
+    guard let storedPin, storedPin.count == 2,
+      CLLocationCoordinate2DIsValid(.init(latitude: storedPin[0], longitude: storedPin[1]))
+    else {
+      pin = nil
+      return
+    }
+    pin = CLLocation(latitude: storedPin[0], longitude: storedPin[1])
+  }
+
+  private var readout: StrategyReadout? {
+    if let fix = golferFix, abs(fix.timestamp.timeIntervalSinceNow) > 15 { return nil }
+    let start = golferFix ?? hole.tee.location
+    let end = pin ?? hole.green.location
+    guard
+      let first = StrategyPlan(
+        from: start, to: target ?? end, layout: layout, clubs: clubs,
+        accuracy: golferFix?.horizontalAccuracy ?? 0)
+    else { return nil }
+    let next = target.flatMap { StrategyPlan(from: $0, to: end, layout: layout, clubs: clubs) }
+    return StrategyReadout(
+      first: first, next: next, start: golferFix == nil ? "Tee" : "You",
+      end: pin == nil ? "green" : "pin")
+  }
+
+  private func mapContent(expanded: Bool, strategy: StrategyReadout? = nil) -> some View {
     AimMap(
       layout: layout,
       hole: hole,
@@ -123,10 +137,12 @@ struct HoleMap: View {
       meters: meters,
       shots: shots,
       expanded: expanded,
+      plan: strategy?.first,
       full: $full,
       target: $target,
       targetRevision: $targetRevision,
       pin: $pin,
+      pinChanged: pinChanged,
       onSelectShot: onSelectShot
     )
   }
@@ -145,13 +161,18 @@ struct HoleMap: View {
           target = nil
         }
       }
-      .onChange(of: hole.number) { _, _ in
+      .onChange(of: hole.number, initial: true) { _, number in
+        guard loadedHole != number else { return }
+        loadedHole = number
         target = nil
-        pin = nil
+        restorePin()
       }
+      .onChange(of: storedPin) { _, _ in restorePin() }
       .fullScreenCover(isPresented: $full) {
         VStack(spacing: 0) {
-          mapContent(expanded: true)
+          let line = readout
+          mapContent(expanded: true, strategy: line)
+          StrategyBar(readout: line, meters: meters)
           HStack {
             Text(
               layout.layers.isEmpty
@@ -178,6 +199,163 @@ struct HoleMap: View {
   }
 }
 
+/// A frozen readout keeps a player's selection available while the crosshair timer expires.
+private struct StrategyReadout: Identifiable {
+  let id = UUID()
+  let first: StrategyPlan
+  let next: StrategyPlan?
+  let start: String
+  let end: String
+
+  var firstLeg: String { "\(start) to \(next == nil ? end : "target")" }
+}
+
+private struct StrategyBar: View {
+  let readout: StrategyReadout?
+  let meters: Bool
+  @State private var details: StrategyReadout?
+
+  private func units(_ m: Double, _ rule: FloatingPointRoundingRule = .toNearestOrAwayFromZero)
+    -> String
+  {
+    "\(Int((m / (meters ? 1 : 0.9144)).rounded(rule))) \(meters ? "m" : "yd")"
+  }
+
+  private func stat(_ label: String, _ value: String) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(label).font(Theme.regular(13, relativeTo: .caption)).foregroundStyle(Theme.muted)
+      Text(value).font(Theme.semiBold(16)).foregroundStyle(Theme.ink)
+        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+    }
+  }
+
+  @ViewBuilder private func summary(_ info: StrategyReadout) -> some View {
+    let plan = info.first
+    stat(info.firstLeg, units(plan.distance))
+    if let obstacle = plan.crossings.first {
+      stat(obstacle.kind.rawValue, obstacle.entry == 0 ? "Inside" : units(obstacle.entry, .down))
+    } else if plan.mapped {
+      stat("On line", "No crossing")
+    }
+    if let pick = plan.suggestion {
+      stat(pick.use.rawValue, pick.club.name)
+    } else if let limit = plan.layupLimit {
+      stat("Lay up by", units(limit, .down))
+    } else if !plan.mapped {
+      stat("Hazards", "Unmapped")
+    } else if let exit = plan.crossings.first?.exit {
+      stat("Far edge", units(exit, .up))
+    }
+  }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      Divider().overlay(Theme.line)
+      if let info = readout {
+        Button {
+          details = info
+        } label: {
+          HStack(spacing: 10) {
+            HStack(spacing: 12) { summary(info) }
+              .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.up.circle.fill").font(.title2).foregroundStyle(Theme.green)
+          }
+          .padding(.horizontal, 20).padding(.vertical, 9).frame(minHeight: 52)
+          .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+          .accessibilityIdentifier("shotStrategy")
+          .accessibilityHint("Review mapped hazards and club ranges")
+      } else {
+        Text("Choose a longer line or wait for a reliable GPS fix.")
+          .font(Theme.regular(14)).padding(.vertical, 10).foregroundStyle(Theme.muted)
+      }
+    }.background(Theme.paper)
+      .sheet(item: $details) { info in
+        NavigationStack {
+          ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+              leg(info.first, title: info.firstLeg)
+              if let next = info.next {
+                Divider().overlay(Theme.line)
+                leg(next, title: "Target to " + info.end)
+              }
+              Text(
+                "Distances follow a straight line. Club totals include roll. Check the required carry and actual conditions before choosing a shot."
+              )
+              .font(Theme.regular(15)).foregroundStyle(Theme.muted)
+            }.padding(20).frame(maxWidth: 600, alignment: .leading)
+          }.background(Theme.paper)
+            .navigationTitle("Shot plan").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+              ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { details = nil }
+              }
+            }
+        }.foregroundStyle(Theme.ink).tint(Theme.green)
+          .presentationDetents([.medium, .large])
+          .presentationDragIndicator(.visible)
+      }
+  }
+
+  private func leg(_ plan: StrategyPlan, title: String) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(alignment: .firstTextBaseline) {
+        Text(title).font(Theme.semiBold(19))
+        Spacer()
+        Text(units(plan.distance)).font(Theme.condensedScaled(30)).monospacedDigit()
+      }
+      if !plan.crossings.isEmpty {
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+          GridRow {
+            Text("Hazard")
+            Text("Near edge").gridColumnAlignment(.trailing)
+            Text("Far edge").gridColumnAlignment(.trailing)
+          }.font(Theme.regular(14)).foregroundStyle(Theme.muted)
+          ForEach(plan.crossings.indices, id: \.self) { index in
+            let hit = plan.crossings[index]
+            GridRow {
+              HStack {
+                Circle().fill(hit.kind == .bunker ? Theme.mapSand : Theme.mapWater)
+                  .frame(width: 10, height: 10)
+                Text(hit.kind.rawValue)
+              }.frame(maxWidth: .infinity, alignment: .leading)
+              Text(hit.entry == 0 ? (hit.exit == nil ? "Here" : "Inside") : units(hit.entry, .down))
+              Text(hit.exit.map { units($0, .up) } ?? "—")
+            }.font(Theme.semiBold(16)).monospacedDigit()
+          }
+        }
+        if plan.crossings.contains(where: { $0.exit == nil }) {
+          Text("Streams show a mapped centerline. Width is unknown.").font(Theme.regular(14))
+            .foregroundStyle(Theme.muted)
+        }
+        if let limit = plan.layupLimit {
+          Text(
+            "Lay up by " + units(limit, .down) + " to leave " + units(plan.buffer)
+              + " before the first hazard."
+          )
+          .font(Theme.regular(16))
+        }
+      } else {
+        Text(
+          plan.mapped
+            ? "No mapped bunker or water crossing on this line." : "No hazard map for this layout."
+        )
+        .font(Theme.regular(15)).foregroundStyle(Theme.muted)
+      }
+      if let suggestion = plan.suggestion {
+        let club = suggestion.club
+        VStack(alignment: .leading, spacing: 4) {
+          Text(suggestion.use.rawValue + " · " + club.name).font(Theme.semiBold(18))
+            .foregroundStyle(Theme.green)
+          Text("Median total " + units(club.medianMeters) + " · " + String(club.count) + " shots")
+          Text("Middle 50% " + units(club.lowMeters) + " – " + units(club.highMeters))
+        }.font(Theme.regular(15)).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+          .background(Theme.greenTint, in: RoundedRectangle(cornerRadius: 12))
+      }
+    }
+  }
+}
+
 private let mapLayerColors: [String: Color] = [
   "wood": Theme.mapWoods,
   "fairway": Theme.mapFairway,
@@ -200,6 +378,7 @@ private func drawHoleSurface(
   showGolferDot: Bool,
   shots: [LoggedShot],
   target: CLLocation?,
+  plan: StrategyPlan? = nil,
   formatDistance: (Double) -> String
 ) {
   let rect = CGRect(origin: .zero, size: size)
@@ -249,7 +428,7 @@ private func drawHoleSurface(
   // Baseline line to the pin when not actively measuring a target
   if target == nil {
     var lineToPin = Path()
-    if golferFix != nil || customPinActive {
+    if golferFix != nil || customPinActive || plan != nil {
       lineToPin.move(to: originPoint)
       lineToPin.addLine(to: pinPoint)
     } else {
@@ -274,10 +453,22 @@ private func drawHoleSurface(
 
   // Shot trail: 2 pt dashed Ink lines, compact distance pills, and 12 pt Ink circles with 2 pt Paper rings
   if !shots.isEmpty {
-    for i in 0..<(shots.count - 1) {
-      guard let dist = shots[i].distance(to: shots[i + 1]), let origin = shots[i].location,
-        let end = shots[i + 1].location
-      else { continue }
+    for i in shots.indices {
+      let shot = shots[i]
+      guard let origin = shot.location else { continue }
+      let end: CLLocation
+      let dist: Double
+      if let marked = shot.markedDistance, let endpoint = shot.endpoint {
+        dist = marked
+        end = endpoint.location
+      } else if i + 1 < shots.count, let measured = shot.distance(to: shots[i + 1]),
+        let next = shots[i + 1].location
+      {
+        dist = measured
+        end = next
+      } else {
+        continue
+      }
       let a = proj.screen(origin)
       let b = proj.screen(end)
       var seg = Path()
@@ -303,7 +494,8 @@ private func drawHoleSurface(
       }
     }
 
-    if showGolferDot, let fix = golferFix, let latest = shots.last?.location,
+    if showGolferDot, let fix = golferFix, shots.last?.markedDistance == nil,
+      let latest = shots.last?.location,
       fix.distance(from: latest) >= 8
     {
       var liveTrail = Path()
@@ -380,6 +572,29 @@ private func drawHoleSurface(
     ctx.fill(centerDot, with: .color(Theme.ink))
   }
 
+  if let plan {
+    let end = proj.screen(target ?? destination)
+    func along(_ m: Double) -> CGPoint {
+      let t = m / plan.distance
+      return CGPoint(
+        x: originPoint.x + (end.x - originPoint.x) * t,
+        y: originPoint.y + (end.y - originPoint.y) * t)
+    }
+    for hit in plan.crossings {
+      let tint = hit.kind == .bunker ? Theme.flag : Theme.position
+      var span = Path()
+      span.move(to: along(hit.entry))
+      span.addLine(to: along(min(plan.distance, hit.exit ?? hit.entry)))
+      ctx.stroke(span, with: .color(tint), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+      for mark in [hit.entry, hit.exit].compactMap({ $0 }) where mark <= plan.distance {
+        let point = along(mark)
+        let dot = Path(ellipseIn: CGRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7))
+        ctx.fill(dot, with: .color(tint))
+        ctx.stroke(dot, with: .color(Theme.paper), lineWidth: 1.5)
+      }
+    }
+  }
+
   // Golfer position dot (#1D5FBF with white ring)
   if showGolferDot {
     if let fix = golferFix, fix.horizontalAccuracy > 0 {
@@ -408,11 +623,13 @@ private struct AimMap: View {
   let meters: Bool
   let shots: [LoggedShot]
   let expanded: Bool
+  let plan: StrategyPlan?
 
   @Binding var full: Bool
   @Binding var target: CLLocation?
   @Binding var targetRevision: Int
   @Binding var pin: CLLocation?
+  let pinChanged: (([Double]?) -> Void)?
   let onSelectShot: (LoggedShot) -> Void
 
   @State private var settingPin = false
@@ -448,6 +665,7 @@ private struct AimMap: View {
             showGolferDot: usingLiveGPS && golferFix != nil,
             shots: shots,
             target: target,
+            plan: plan,
             formatDistance: units
           )
         }
@@ -464,8 +682,8 @@ private struct AimMap: View {
             }
             applyAim(at: point, proj: proj)
           },
-          drag: { point in
-            applyAim(at: point, proj: proj)
+          drag: { point, ended in
+            applyAim(at: point, proj: proj, commit: ended)
           },
           pan: { delta in
             offset.width += delta.width
@@ -581,6 +799,7 @@ private struct AimMap: View {
               if pin != nil {
                 mapPillButton("Reset pin") {
                   pin = nil
+                  pinChanged?(nil)
                   settingPin = false
                 }
               }
@@ -606,10 +825,11 @@ private struct AimMap: View {
     .background(Theme.mapRough)
   }
 
-  private func applyAim(at point: CGPoint, proj: Projection) {
+  private func applyAim(at point: CGPoint, proj: Projection, commit: Bool = true) {
     let loc = proj.location(point)
     if settingPin {
       pin = loc
+      if commit { pinChanged?([loc.coordinate.latitude, loc.coordinate.longitude]) }
     } else {
       target = loc
       targetRevision += 1
@@ -656,7 +876,7 @@ private struct AimMap: View {
 private struct MapTouch: UIViewRepresentable {
   let expanded: Bool
   let tap: (CGPoint) -> Void
-  let drag: (CGPoint) -> Void
+  let drag: (CGPoint, Bool) -> Void
   let pan: (CGSize) -> Void
   let magnify: (CGFloat, CGPoint) -> Void
 
@@ -703,7 +923,7 @@ private struct MapTouch: UIViewRepresentable {
     }
 
     @objc func onDrag(_ g: UIPanGestureRecognizer) {
-      if let p = clamped(g) { parent.drag(p) }
+      if let p = clamped(g) { parent.drag(p, g.state == .ended) }
     }
 
     @objc func onTwoFingerPan(_ g: UIPanGestureRecognizer) {

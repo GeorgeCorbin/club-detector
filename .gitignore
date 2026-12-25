@@ -13,3 +13,7 @@ __pycache__/
 xcuserdata/
 *.xcuserstate
 !iOS/Courses.tsv
+
+# Local golf history and offline conversions
+*.yardage
+*-round-backup.json
