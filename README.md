@@ -4,6 +4,8 @@ Yardage is a private, offline-first iPhone golf companion. The goal is to help a
 
 **[Start with the project handoff](HANDOFF.md)** for the decisions behind the app, current capabilities, source files, test commands and next priorities. The repository keeps its original `club-detector` name for continuity.
 
+**[Proprietary license](LICENSE)** — Only George Corbin may use Yardage unless he gives explicit permission in advance. Third-party materials retain their own licenses.
+
 ## Use Yardage on iPhone
 
 Open [Yardage.xcodeproj](Yardage.xcodeproj) in Xcode and follow the [private installation guide](docs/atlanta.md). Find a course, drag a target on the hole map and open **Shot plan** to check both distances, mapped hazards and club options. The three detailed Atlanta courses cover 54 holes. Track a round manually or review acoustic detections, correct shots, save an unfinished round and return to it later.

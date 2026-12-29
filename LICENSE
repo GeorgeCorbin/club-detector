@@ -1,0 +1,33 @@
+Yardage Proprietary License
+
+Copyright © 2026 George Corbin. All rights reserved.
+
+Only George Corbin may use Yardage unless George Corbin gives someone else
+explicit permission in advance. This applies to personal, educational,
+commercial and other uses.
+
+These terms cover the original Yardage software, including the iPhone app,
+Mac tools, source code, compiled builds, documentation and original assets.
+
+Anyone else must obtain George Corbin's explicit permission before using,
+installing, running, copying, modifying, distributing, publishing, selling,
+sublicensing or creating derivative works of the covered materials. Access
+to the repository or possession of a copy does not grant permission.
+
+Permission applies only to the person or organization authorized and only
+to the activities George Corbin expressly allows. It cannot be transferred
+or extended to others without his explicit permission.
+
+These terms do not restrict rights that applicable law makes nonwaivable.
+
+Third-party materials
+
+Third-party materials remain subject to their own licenses. These terms
+do not limit the rights granted under those licenses, including for
+
+- OSSTagLab code under the MIT License (vendor/osstaglab/LICENSE).
+- Barlow and Barlow Condensed under the SIL Open Font License 1.1
+  (iOS/Fonts/Barlow-OFL.txt and iOS/Fonts/BarlowCondensed-OFL.txt).
+- Course data © OpenStreetMap contributors under the Open Database
+  License 1.0 (https://www.openstreetmap.org/copyright). See
+  docs/course-data.md for source and attribution details.
