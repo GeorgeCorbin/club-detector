@@ -1,6 +1,12 @@
-# Club Detector
+# Yardage
 
-Yardage is a private iPhone golf tracker. Find a course, drag a target on the hole map and open **Shot plan** to check both distances, mapped hazards and club options. The three detailed Atlanta courses cover 54 holes. Track a round manually or review acoustic detections, correct shots, save an unfinished round and return to it later.
+Yardage is a private, offline-first iPhone golf companion. The goal is to help a golfer **plan each shot, keep an accurate scorecard and improve using their own history**. Acoustic club tags can suggest shots for review. GPS yardages and manual scoring work with the microphone off.
+
+**[Start with the project handoff](HANDOFF.md)** for the decisions behind the app, current capabilities, source files, test commands and next priorities. The repository keeps its original `club-detector` name for continuity.
+
+## Use Yardage on iPhone
+
+Open [Yardage.xcodeproj](Yardage.xcodeproj) in Xcode and follow the [private installation guide](docs/atlanta.md). Find a course, drag a target on the hole map and open **Shot plan** to check both distances, mapped hazards and club options. The three detailed Atlanta courses cover 54 holes. Track a round manually or review acoustic detections, correct shots, save an unfinished round and return to it later.
 
 **My game** lets you review finished scorecards, replay shots, study scoring trends and compare clubs and courses. You can import a converted Arccos export locally. The app keeps those rounds separate from Yardage scorecards. Read the [My game and history guide](docs/player-history.md) for import, backup, calculation and coverage details.
 
@@ -53,12 +59,8 @@ This example uses a mapped tee and returns 237 / 250 / 264 yards to fixed green 
 
 Follow the [sensor test guide](docs/shot-tracking.md) to register tags, run a palm-tap test, and review automatic detections during play. Only confirmed round events contribute to the score suggestion.
 
-## Lingering field-test & product questions
+## What still needs field testing
 
-Full rationale and UX thresholds live in [Open and lingering questions](docs/ui-design-spec.md#open-and-lingering-questions):
+The next milestone is a nine-hole round in airplane mode with a scorecard that matches a handwritten log. Compare GPS readings with known markers, check tags during real swings and putts, and test recovery after pausing or locking the phone. Pocket sensitivity, full-bag separation, battery use and hazard boundaries still need measurements.
 
-- **Pocket & lock-screen ultrasonic sensitivity:** Confirm whether iPhone microphones retain reliable `17.8–18.9 kHz` SNR inside a pocket and under screen lock before adding a separate WidgetKit Live Activity target.
-- **4-hour battery & thermal budget:** Benchmark continuous `48 kHz` FFT + GPS over 18 holes and test whether listening should auto-pause while walking or on the green.
-- **Strike vs club handling:** Pulling a club from the bag wakes the optical sensor; use **Sensor diagnostics → Log raw clip** on the course to test post-impact frequency hop, broadband strike energy, or GPS departure filters.
-- **14-club separation & temperature drift:** Validate the `0.85` match floor and `0.15` margin across a full bag (including putter) in outdoor sun.
-- **Course polygons & units scope:** Decide whether OpenStreetMap + local green overrides suffice versus custom GeoJSON or a licensed provider, and confirm whether to keep the `Yards / Metres` toggle in v1.
+See the [field checklist](https://github.com/GeorgeCorbin/club-detector/issues/1) for acceptance checks and the [roadmap](ROADMAP.md) for work that can proceed without sensors.

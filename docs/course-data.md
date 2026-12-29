@@ -1,6 +1,6 @@
 # Course coverage and yardage
 
-The pilot uses [shiren358/golf-course-data at b73680e](https://github.com/shiren358/golf-course-data/tree/b73680e59851eae286ca71a5bca2a64dc81b306a), derived from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Keep attribution visible in the app and review database sharing obligations before redistribution. The data stays outside Git. The download checks the archive digest before extraction.
+The pilot uses [shiren358/golf-course-data at b73680e](https://github.com/shiren358/golf-course-data/tree/b73680e59851eae286ca71a5bca2a64dc81b306a), derived from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Keep attribution visible in the app and review database sharing obligations before redistribution. The raw download stays outside Git and its digest is checked before extraction. Git includes the generated iPhone catalog (`Courses.tsv`, `Courses.pack`) and the detailed Atlanta data (`Atlanta.json`, `Geometry.json`). See [iPhone search and coverage](atlanta.md#search-and-coverage) for selectable layouts and rebuild steps.
 
 | Snapshot measurement | Count |
 |---|---:|

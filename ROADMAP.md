@@ -1,6 +1,8 @@
 # Yardage roadmap
 
-The first milestone is a complete offline nine with a scorecard that matches a paper record. The [field checklist](https://github.com/GeorgeCorbin/club-detector/issues/1) stays open until that test passes.
+Build a private, offline-first iPhone app for shot planning, reliable round tracking and improvement based on the golfer’s own history. Keep every round playable without acoustic sensors. The [project handoff](HANDOFF.md) explains the decisions, evidence and development workflow.
+
+The next field milestone is a complete offline nine with a scorecard that matches a paper record. The [field checklist](https://github.com/GeorgeCorbin/club-detector/issues/1) stays open until that test passes.
 
 ## Open work
 
