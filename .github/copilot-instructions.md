@@ -1,0 +1,1 @@
+Read [AGENTS.md](../AGENTS.md) first. Apply its repository rules, approvals and manager workflow. Share .claude/tasks.md and .claude/decisions.md across tools. Delegate implementation to builder, then require a separate reviewer. Use researcher for read-only investigation. If an independent review cannot run, mark it pending. Never claim it passed.
